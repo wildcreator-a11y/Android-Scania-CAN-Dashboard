@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace 'com.scania.hud'
+    namespace 'com.scania.gauges'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.scania.hud'
+        applicationId 'com.scania.gauges'
         minSdk 23
         targetSdk 29
         versionCode 1
