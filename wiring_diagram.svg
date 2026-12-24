@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620" font-family="sans-serif">
+  <rect width="960" height="620" rx="14" fill="#10141A"/>
+  <text x="480" y="34" fill="#00E676" font-size="20" font-weight="bold" text-anchor="middle">Scania NTG / R440 — Схема подключения CAN-моста (ESP32)</text>
+
+  <!-- Левая колонка: Шины Scania и HUD -->
+  <rect x="25" y="65" width="240" height="105" rx="10" fill="#1C222D" stroke="#3B82F6" stroke-width="2"/>
+  <text x="145" y="92" fill="#60A5FA" font-size="14" font-weight="bold" text-anchor="middle">Шина Scania CAN (500k)</text>
+  <text x="145" y="114" fill="#E4E6EB" font-size="12" text-anchor="middle">Infotainment Bus (Разъём ГУ)</text>
+  <text x="145" y="136" fill="#00E676" font-size="12" font-weight="bold" text-anchor="middle">CAN-H  /  CAN-L</text>
+  <text x="145" y="156" fill="#90959E" font-size="11" text-anchor="middle">Модуль MCP2515 + TJA1050 (8MHz)</text>
+
+  <rect x="25" y="200" width="240" height="105" rx="10" fill="#1C222D" stroke="#F59E0B" stroke-width="2"/>
+  <text x="145" y="227" fill="#FBBF24" font-size="14" font-weight="bold" text-anchor="middle">Проектор скорости HUD</text>
+  <text x="145" y="249" fill="#E4E6EB" font-size="12" text-anchor="middle">Шина EOBD (500 кбит/с)</text>
+  <text x="145" y="271" fill="#00E676" font-size="12" font-weight="bold" text-anchor="middle">Трансивер TJA1050 (5V)</text>
+  <text x="145" y="291" fill="#90959E" font-size="11" text-anchor="middle">Делитель 1k/2k на RX -> GPIO 5</text>
+
+  <rect x="25" y="335" width="240" height="95" rx="10" fill="#1C222D" stroke="#10B981" stroke-width="2"/>
+  <text x="145" y="362" fill="#34D399" font-size="14" font-weight="bold" text-anchor="middle">Магнитола K2401 (Android)</text>
+  <text x="145" y="384" fill="#E4E6EB" font-size="12" text-anchor="middle">USB-OTG (CH340, 115200 бод)</text>
+  <text x="145" y="406" fill="#90959E" font-size="11" text-anchor="middle">Виджеты HUD, Автояркость, Треки</text>
+
+  <rect x="25" y="460" width="240" height="125" rx="10" fill="#1C222D" stroke="#EF4444" stroke-width="2"/>
+  <text x="145" y="487" fill="#F87171" font-size="14" font-weight="bold" text-anchor="middle">Бортсеть Scania +24V</text>
+  <text x="145" y="512" fill="#E4E6EB" font-size="12" text-anchor="middle">DC-DC 24V → +12V (Силовое)</text>
+  <text x="145" y="534" fill="#E4E6EB" font-size="12" text-anchor="middle">DC-DC 24V → +5V (Логика ESP32)</text>
+  <text x="145" y="560" fill="#90959E" font-size="11" text-anchor="middle">Общая масса (GND) на кузов</text>
+
+  <!-- Центр: ESP32 DevKit V1 -->
+  <rect x="360" y="65" width="240" height="520" rx="12" fill="#161B22" stroke="#00E676" stroke-width="2.5"/>
+  <text x="480" y="98" fill="#FFFFFF" font-size="18" font-weight="bold" text-anchor="middle">ESP32 DevKit V1</text>
+  <text x="480" y="118" fill="#00E676" font-size="12" text-anchor="middle">Dual CAN + Wi-Fi AP + USB</text>
+
+  <!-- Левые пины ESP32 -->
+  <text x="375" y="152" fill="#60A5FA" font-size="12" font-weight="bold">GPIO 15 (CS)</text>
+  <text x="375" y="172" fill="#60A5FA" font-size="12" font-weight="bold">GPIO 18/19/23 (SPI)</text>
+  <line x1="265" y1="118" x2="360" y2="155" stroke="#3B82F6" stroke-width="2"/>
+
+  <text x="375" y="245" fill="#FBBF24" font-size="12" font-weight="bold">GPIO 4 (TWAI TX)</text>
+  <text x="375" y="265" fill="#FBBF24" font-size="12" font-weight="bold">GPIO 5 (TWAI RX)</text>
+  <line x1="265" y1="252" x2="360" y2="252" stroke="#F59E0B" stroke-width="2"/>
+
+  <text x="375" y="385" fill="#34D399" font-size="12" font-weight="bold">Micro-USB (CH340)</text>
+  <line x1="265" y1="382" x2="360" y2="382" stroke="#10B981" stroke-width="2.5"/>
+
+  <text x="375" y="530" fill="#F87171" font-size="12" font-weight="bold">VIN (+5V) / GND</text>
+  <line x1="265" y1="530" x2="360" y2="530" stroke="#EF4444" stroke-width="2"/>
+  <!-- Правые пины ESP32 -->
+  <text x="585" y="170" fill="#00E676" font-size="12" font-weight="bold" text-anchor="end">GPIO 25 (ACC)</text>
+  <text x="585" y="310" fill="#00E676" font-size="12" font-weight="bold" text-anchor="end">GPIO 26 (ILL)</text>
+  <text x="585" y="450" fill="#00E676" font-size="12" font-weight="bold" text-anchor="end">GPIO 27 (REV)</text>
+  <text x="585" y="545" fill="#90959E" font-size="11" text-anchor="end">GPIO 16/17 (UART2)</text>
+
+  <!-- Правая колонка: 3 силовых ключа BC337 + B772L -->
+  <!-- Канал 1: ACC -->
+  <rect x="680" y="110" width="255" height="115" rx="10" fill="#1C222D" stroke="#00E676" stroke-width="2"/>
+  <text x="807" y="135" fill="#00E676" font-size="14" font-weight="bold" text-anchor="middle">Ключ ACC (+12V Выход)</text>
+  <text x="807" y="157" fill="#E4E6EB" font-size="12" text-anchor="middle">GPIO 25 → [1k] → BC337 → [4.7k] → B772L</text>
+  <text x="807" y="177" fill="#90959E" font-size="11" text-anchor="middle">Подтяжка базы B772L к +12V через [10k]</text>
+  <text x="807" y="198" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">→ Провод ACC K2401 + Питание HUD</text>
+  <line x1="600" y1="166" x2="680" y2="166" stroke="#00E676" stroke-width="2"/>
+
+  <!-- Канал 2: ILL -->
+  <rect x="680" y="250" width="255" height="115" rx="10" fill="#1C222D" stroke="#00E676" stroke-width="2"/>
+  <text x="807" y="275" fill="#00E676" font-size="14" font-weight="bold" text-anchor="middle">Ключ ILL (+12V Подсветка)</text>
+  <text x="807" y="297" fill="#E4E6EB" font-size="12" text-anchor="middle">GPIO 26 → [1k] → BC337 → [4.7k] → B772L</text>
+  <text x="807" y="317" fill="#90959E" font-size="11" text-anchor="middle">Вкл. только при габаритах/фарах (без ДХО)</text>
+  <text x="807" y="338" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">→ Провод ILL магнитолы K2401</text>
+  <line x1="600" y1="306" x2="680" y2="306" stroke="#00E676" stroke-width="2"/>
+
+  <!-- Канал 3: REV -->
+  <rect x="680" y="390" width="255" height="115" rx="10" fill="#1C222D" stroke="#00E676" stroke-width="2"/>
+  <text x="807" y="415" fill="#00E676" font-size="14" font-weight="bold" text-anchor="middle">Ключ REVERSE (+12V ЗХ)</text>
+  <text x="807" y="437" fill="#E4E6EB" font-size="12" text-anchor="middle">GPIO 27 → [1k] → BC337 → [4.7k] → B772L</text>
+  <text x="807" y="457" fill="#90959E" font-size="11" text-anchor="middle">Защитный диод 1N4007 на выход</text>
+  <text x="807" y="478" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">→ Питание камеры ЗХ + Вход BACK ГУ</text>
+  <line x1="600" y1="446" x2="680" y2="446" stroke="#00E676" stroke-width="2"/>
+
+  <!-- Примечание внизу -->
+  <text x="480" y="606" fill="#90959E" font-size="11" text-anchor="middle">Wi-Fi точка доступа диагностики ESP32: SSID "Scania_Bridge" (Pass: 12345678) → http://192.168.4.1</text>
+</svg>
