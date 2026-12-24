@@ -1,54 +1,22 @@
-# ScaniaHUD 2 — clean project foundation
+# Scania Gauges
 
-A new Android project. The previous ScaniaHUD project is untouched and is not copied into this codebase.
+Standalone Android application for reading live vehicle data from an ESP32 over USB serial.
 
-## Stage 1
-- USB host connection to ESP32/CH340.
-- Serial: **115200 baud, 8N1**.
-- One newline-delimited JSON object per packet.
-- Generic parser retains all scalar keys, including unknown/future properties.
-- Signal registry stores latest raw values and receive timestamps.
-- Diagnostic screen displays received properties and packet/error counters.
+## Current stage
 
-No gauges, floating overlays, brightness automation, CAN decoding, or calculation formulas are included yet.
+- USB serial receive-only connection at **115200 baud, 8N1**.
+- Newline-delimited JSON input (`\\n` or `\\r\\n`).
+- Automatic USB device scan on launch and when an adapter is attached; USB permission request; detach handling; manual **Rescan USB** action.
+- Uses the default driver set from `usb-serial-for-android` rather than being tied to CH340. This covers the adapter families supported by that library's default prober; unusual devices may need an additional driver or VID/PID probe entry.
+- Dynamic JSON field registry: unknown keys, nested objects, arrays, booleans, strings, numbers and `null` are retained. The app does not require a fixed JSON schema.
+- Diagnostic screen shows connection state, packet and malformed-line counters, latest values and per-field update age.
 
-## Current ESP32 JSON contract
-Checked against the current `CAN_Scania.ino`; emitted every 150 ms:
+The app does not transmit commands to the ESP32 in this stage.
 
-| Key | Meaning |
-|---|---|
-| `ign` | Ignition state |
-| `eng` | Engine-running state |
-| `spd` | Speed, km/h |
-| `cc` | Cruise-control set speed, km/h |
-| `temp` | Ambient temperature, °C |
-| `baro` | Barometric pressure, kPa |
-| `ax0`, `ax1`, `ax2` | Axle weights, raw integer values |
-| `odo` | Total distance, km |
-| `trip` | Trip distance in tenths of km |
-| `ill_pct` | Scania illumination/dimmer percentage |
-| `acc` | ACC active |
-| `ill` | Illumination active |
-| `rev` | Reverse gear active |
-| `brk` | Parking brake state |
-| `lmask` | Exterior-lights bit mask |
-| `ped_b` | Brake pedal state |
-| `ped_c` | Clutch pedal state |
+## ESP32 serial format
 
-No conversions are applied in this first diagnostic stage; displayed values are the raw JSON values. Future/unknown scalar keys are also accepted.
-
-## Existing ESP32 commands (not yet transmitted)
-- `SRC:<srcCode>\\n`
-- `TXT:<station>|<freq>|<fullTrack>\\n`
-- `VOL:<volume>\\n`
-
-This first stage is receive-only so it cannot change existing media behavior before input testing.
-
-## Packages
-- `data/usb` — USB serial lifecycle and line framing
-- `data/json` — JSON protocol parser
-- `data/signals` — raw signal model and registry
-- `MainActivity` — temporary diagnostics screen
+Configure the ESP32 UART/USB serial output for 115200 baud, 8 data bits, no parity, 1 stop bit. Send one JSON object per line, terminated by LF or CRLF. Keep each line below 8192 bytes.
 
 ## Build
-Open the folder in Android Studio with JDK 17 and Android SDK 35. Gradle sync and run the `app` configuration on the Android head unit or another USB-host-capable Android device.
+
+The GitHub Actions workflow builds the debug APK with JDK 17, Android SDK 35 and Gradle 8.9. The APK is published as the `ScaniaGauges-debug` workflow artifact.
