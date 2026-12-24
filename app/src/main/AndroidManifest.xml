@@ -7,7 +7,7 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
         <activity
-            android:name=".MainActivity"
+            android:name="com.scania.gauges.MainActivity"
             android:configChanges="orientation|screenSize"
             android:exported="true">
             <intent-filter>
