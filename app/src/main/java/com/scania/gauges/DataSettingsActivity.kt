@@ -1,7 +1,9 @@
 package com.scania.gauges
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.*
 
 class DataSettingsActivity : Activity() {
@@ -23,6 +25,7 @@ class DataSettingsActivity : Activity() {
 
     private fun refresh() {
         list.removeAllViews()
+        val modes = listOf("EVENT", "FAST", "SLOW")
         store.all().forEach { d ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -34,14 +37,13 @@ class DataSettingsActivity : Activity() {
             })
             val spinner = Spinner(this).apply {
                 adapter = ArrayAdapter(this@DataSettingsActivity,
-                    android.R.layout.simple_spinner_item,
-                    listOf("EVENT", "FAST", "SLOW")).also {
+                    android.R.layout.simple_spinner_item, modes).also {
                     it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                 }
-                setSelection(listOf("EVENT", "FAST", "SLOW").indexOf(d.updateMode).coerceAtLeast(0))
+                setSelection(modes.indexOf(d.updateMode).coerceAtLeast(0))
                 onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                     override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                        d.updateMode = listOf("EVENT", "FAST", "SLOW")[pos]
+                        d.updateMode = modes[pos]
                         store.upsert(d)
                         store.save()
                     }
@@ -52,7 +54,7 @@ class DataSettingsActivity : Activity() {
             row.addView(Button(this).apply {
                 text = "Правка"; isAllCaps = false
                 setOnClickListener {
-                    startActivity(android.content.Intent(this@DataSettingsActivity,
+                    startActivity(Intent(this@DataSettingsActivity,
                         SignalEditorActivity::class.java).putExtra("id", d.id))
                 }
             })

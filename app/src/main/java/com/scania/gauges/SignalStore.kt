@@ -79,6 +79,8 @@ class SignalStore(ctx: Context) {
 	addCan("can.engine_hours", "Моточасы", 0x18FEE500, 0, 2, true, 0.05f, 0f, "ч", "SLOW")
 	addCan("can.fuel_level", "Уровень топлива", 0x18FEFC47, 1, 1, true, 0.4f, 0f, "%", "SLOW")
 	addCan("can.def_level", "Уровень DEF", 0x18FE5625, 0, 1, true, 0.4f, 0f, "%", "SLOW")
+	addCan("can.brake_pressure", "Давление в тормозном контуре", 0x14F0090B, 3, 1, true, 0.1f, 0f, "бар", "FAST")
+	addCan("can.brake_pedal", "Педаль тормоза (EBC1)", 0x18F0010B, 1, 1, true, 0.4f, 0f, "%", "FAST")
 
         addCanSelector("can.ax0", "РћСЃСЊ 1 CAN", 0x18FEEA2F, 0, 0x0F, 1, 2, 0.5f, "РєРі", "SLOW")
         addCanSelector("can.ax1", "РћСЃСЊ 2 CAN", 0x18FEEA2F, 0, 0x1F, 1, 2, 0.5f, "РєРі", "SLOW")
