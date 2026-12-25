@@ -33,6 +33,18 @@ class AppSettings(ctx: Context) {
         get() = prefs.getInt("esp_tx_interval", 200)
         set(v) = prefs.edit().putInt("esp_tx_interval", v).apply()
 
+   var autoBrightness: Boolean
+        get() = prefs.getBoolean("auto_brightness", false)
+        set(v) = prefs.edit().putBoolean("auto_brightness", v).apply()
+
+   var brightnessMin: Int
+        get() = prefs.getInt("brightness_min", 20)
+        set(v) = prefs.edit().putInt("brightness_min", v).apply()
+
+   var brightnessMax: Int
+        get() = prefs.getInt("brightness_max", 90)
+        set(v) = prefs.edit().putInt("brightness_max", v).apply()
+
     fun canBrp(): Int = when (canBitrateKbps) {
         125 -> 48
         250 -> 24

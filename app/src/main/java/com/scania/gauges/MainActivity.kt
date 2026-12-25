@@ -4,26 +4,31 @@ import android.app.Activity
 import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.*
 import com.hoho.android.usbserial.driver.UsbSerialProber
+import kotlin.math.abs
 
 class MainActivity : Activity() {
     private lateinit var store: SignalStore
     private lateinit var repo: TelemetryRepository
     private lateinit var settings: AppSettings
     private lateinit var textStore: TextInfoStore
+    private lateinit var brightness: BrightnessController
     private var esp: EspSerialClient? = null
     private var can: GsUsbCanClient? = null
     private lateinit var list: LinearLayout
     private lateinit var status: TextView
     private val diag = StringBuilder()
     private val handler = Handler(Looper.getMainLooper())
+    private var lastAppliedBrightness = -1
     private val refreshRunnable = object : Runnable {
         override fun run() {
             refreshValues()
+            applyAutoBrightness()
             handler.postDelayed(this, 250)
         }
     }
@@ -34,7 +39,13 @@ class MainActivity : Activity() {
         repo = TelemetryRepository(store)
         settings = AppSettings(this)
         textStore = TextInfoStore(this)
+        brightness = BrightnessController(this)
         repo.attachTextParser(TextInfoParser(textStore))
+
+        // Запуск Foreground Service — процесс не будет убит в фоне
+        val svcIntent = Intent(this, CanForegroundService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(svcIntent)
+        else startService(svcIntent)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -75,6 +86,20 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
         refreshList()
         handler.post(refreshRunnable)
+    }
+
+    private fun applyAutoBrightness() {
+        if (!settings.autoBrightness) return
+        val ill = repo.get("esp.ill_pct") ?: return
+        if (repo.ageMs("esp.ill_pct") > 5000) return
+        val p = ill.toInt().coerceIn(0, 100)
+        val min = settings.brightnessMin
+        val max = settings.brightnessMax
+        val target = min + (max - min) * p / 100
+        if (lastAppliedBrightness < 0 || abs(target - lastAppliedBrightness) >= 5) {
+            brightness.setBrightnessPercent(target)
+            lastAppliedBrightness = target
+        }
     }
 
     private fun log(s: String) {
@@ -198,5 +223,6 @@ class MainActivity : Activity() {
         handler.removeCallbacks(refreshRunnable)
         esp?.close()
         can?.close()
+        // Service не останавливаем — он держит процесс живым
     }
 }

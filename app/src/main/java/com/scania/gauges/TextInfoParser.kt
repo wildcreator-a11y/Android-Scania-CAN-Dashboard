@@ -5,8 +5,8 @@ class TextInfoParser(private val store: TextInfoStore) {
     private companion object {
         const val CAN_TP_CM = 0x18ECFF25
         const val CAN_TP_DT = 0x18EBFF25
-        const val PGN_VIN = 0x00FEEC         // 65260 — Vehicle Identification
-        const val PGN_DRIVER_CARD = 0x00FE6B // 65131 — Driver Card (Scania)
+        const val PGN_VIN = 0x00FEEC
+        const val PGN_DRIVER_CARD = 0x00FE6B
     }
 
     private var currentPgn: Int = -1
@@ -26,17 +26,29 @@ class TextInfoParser(private val store: TextInfoStore) {
         if (f.dlc < 8) return
         val control = f.data[0].toInt() and 0xFF
         if (control != 0x20 && control != 0x10) return
+
         val totalBytes = f.data[1].toInt() and 0xFF
-        val packets = f.data[2].toInt() and 0xFF
+        val packetsFromHeader = f.data[2].toInt() and 0xFF
+        val packetsAlt = f.data[3].toInt() and 0xFF
+
+        // У Scania data[2] = 0, data[3] = реальное число пакетов.
+        // Если оба нулевые — считаем из totalBytes.
+        val expected = when {
+            packetsFromHeader in 1..255 -> packetsFromHeader
+            packetsAlt in 1..255 -> packetsAlt
+            else -> (totalBytes + 6) / 7
+        }
+
         val pgn = (f.data[5].toInt() and 0xFF) or
                 ((f.data[6].toInt() and 0xFF) shl 8) or
                 ((f.data[7].toInt() and 0xFF) shl 16)
+
         currentPgn = pgn
-        expectedPackets = packets
+        expectedPackets = expected
         receivedPackets = 0
         cursor = 0
         buffer.fill(0)
-        if (totalBytes > buffer.size) currentPgn = -1
+        if (totalBytes > buffer.size || expected <= 0) currentPgn = -1
     }
 
     private fun onTpDt(f: CanFrame) {

@@ -2,6 +2,11 @@
 
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions"
+        xmlns:tools="http://schemas.android.com/tools" />
+
     <application
         android:allowBackup="true"
         android:label="Scania Gauges"
@@ -25,5 +30,10 @@
             android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".ScreenSettingsActivity"
             android:exported="false" android:screenOrientation="landscape" />
+
+        <service
+            android:name=".CanForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>
