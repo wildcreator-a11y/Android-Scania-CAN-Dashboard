@@ -9,10 +9,4 @@ buildscript {
     }
 }
 
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url 'https://jitpack.io' }
-    }
-}
+// Никаких allprojects { repositories { ... } } — они теперь в settings.gradle
