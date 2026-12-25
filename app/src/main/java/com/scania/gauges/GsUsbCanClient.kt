@@ -4,7 +4,10 @@ import android.hardware.usb.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-class GsUsbCanClient(private val manager: UsbManager) {
+class GsUsbCanClient(
+    private val manager: UsbManager,
+    private val brp: Int = 24
+) {
     private companion object {
         const val BREQ_HOST_FORMAT = 0
         const val BREQ_BITTIMING = 1
@@ -42,22 +45,25 @@ class GsUsbCanClient(private val manager: UsbManager) {
                         if (ep.direction == UsbConstants.USB_DIR_IN) inEp = ep else outEp = ep
                     }
                 }
-                errorListener?.invoke("intf[$i] class=0x${Integer.toHexString(intf.interfaceClass)} " +
-                        "epIn=${inEp != null} epOut=${outEp != null}")
                 if (inEp != null && outEp != null) {
-                    target = intf; epIn = inEp; epOut = outEp; intfId = intf.id
+                    target = intf
+                    epIn = inEp
+                    epOut = outEp
+                    intfId = intf.id
                     break
                 }
             }
             if (target == null) {
                 errorListener?.invoke("Нет интерфейса с двумя bulk-эндпоинтами")
-                conn.close(); return false
+                conn.close()
+                return false
             }
 
             val claimed = conn.claimInterface(target, true)
             errorListener?.invoke("claimInterface=$claimed intfId=$intfId")
             if (!claimed) {
-                conn.close(); return false
+                conn.close()
+                return false
             }
 
             val hf = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
@@ -67,9 +73,13 @@ class GsUsbCanClient(private val manager: UsbManager) {
             if (r1 != 4) { conn.close(); return false }
 
             val bt = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
-            bt.putInt(1); bt.putInt(4); bt.putInt(2); bt.putInt(1); bt.putInt(12)
+            bt.putInt(1)      // prop_seg
+            bt.putInt(4)      // phase_seg1
+            bt.putInt(2)      // phase_seg2
+            bt.putInt(1)      // sjw
+            bt.putInt(brp)    // brp из настроек
             val r2 = control(BREQ_BITTIMING, bt.array())
-            errorListener?.invoke("bittiming=$r2 (ожидается 20)")
+            errorListener?.invoke("bittiming=$r2 (ожидается 20), brp=$brp")
             if (r2 != 20) { conn.close(); return false }
 
             val md = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
@@ -80,7 +90,6 @@ class GsUsbCanClient(private val manager: UsbManager) {
 
             running = true
             thread = Thread({ readLoop() }, "GSUSB-CAN").also { it.start() }
-            errorListener?.invoke("CANable запущен на 500 кбит/с")
             true
         } catch (e: Exception) {
             errorListener?.invoke("Exception: ${e.javaClass.simpleName}: ${e.message}")
@@ -100,7 +109,8 @@ class GsUsbCanClient(private val manager: UsbManager) {
                 val n = connection?.bulkTransfer(epIn, buf, 20, 1000) ?: -1
                 if (n < 0) {
                     errorListener?.invoke("bulkTransfer=$n")
-                    Thread.sleep(100); continue
+                    Thread.sleep(100)
+                    continue
                 }
                 if (n != 20) continue
                 if (firstFrame) {
