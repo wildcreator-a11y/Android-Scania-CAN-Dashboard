@@ -7,12 +7,15 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 class TelemetryRepository(private val store: SignalStore) {
     private val values = ConcurrentHashMap<String, Float>()
+    private val rawValues = ConcurrentHashMap<String, Long>()
     private val updated = ConcurrentHashMap<String, Long>()
+    private val lastUiUpdate = ConcurrentHashMap<String, Long>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val decoder = CanDecoder(store)
 
     private var esp: EspSerialClient? = null
     private var can: GsUsbCanClient? = null
+    @Volatile private var lastEspTx = 0L
 
     fun attachEsp(client: EspSerialClient) {
         esp = client
@@ -33,8 +36,34 @@ class TelemetryRepository(private val store: SignalStore) {
         updated[id]?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
 
     private fun put(id: String, value: Float) {
+        val now = System.currentTimeMillis()
+        val def = store.byId(id) ?: return
+        if (!def.enabled) return
+
+        val rawKey = id
+        val prevRaw = rawValues[rawKey]
+        val newRaw = value.toRawBits().toLong()
+        val changed = prevRaw == null || prevRaw != newRaw
+
+        val mode = def.updateMode
+        val minInterval = when (mode) {
+            "FAST" -> 100L
+            "SLOW" -> 1000L
+            else -> Long.MAX_VALUE // EVENT
+        }
+        val last = lastUiUpdate[id] ?: 0L
+
+        val shouldUpdate = when (mode) {
+            "EVENT" -> changed
+            else -> (now - last) >= minInterval
+        }
+
+        if (!shouldUpdate) return
+
+        rawValues[rawKey] = newRaw
+        lastUiUpdate[id] = now
         values[id] = value
-        updated[id] = System.currentTimeMillis()
+        updated[id] = now
         listeners.forEach { it() }
     }
 
@@ -61,9 +90,11 @@ class TelemetryRepository(private val store: SignalStore) {
         return null
     }
 
-    /** Отправляет реальные параметры в ESP строкой TLM:... (прошивку правим вручную). */
-    fun sendOverridesToEsp() {
+    fun sendOverridesToEsp(intervalMs: Int = 200) {
         val client = esp ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastEspTx < intervalMs) return
+        lastEspTx = now
 
         val spd = first("can.speed", "esp.spd")
         val rpm = first("can.rpm") ?: run {

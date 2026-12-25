@@ -5,7 +5,7 @@ import org.json.JSONObject
 data class SignalDef(
     var id: String = "",
     var title: String = "",
-    var source: String = "CAN",   // "ESP" или "CAN"
+    var source: String = "CAN",
     var espKey: String = "",
 
     var canId: Int = 0,
@@ -21,6 +21,10 @@ data class SignalDef(
 
     var bitStart: Int = -1,
     var bitLength: Int = 0,
+
+    // Режим обновления: "EVENT" (только при изменении сырых данных),
+    // "FAST" (не чаще 100 мс), "SLOW" (не чаще 1 с)
+    var updateMode: String = "EVENT",
 
     var enabled: Boolean = true
 ) {
@@ -40,6 +44,7 @@ data class SignalDef(
         put("selectorValue", selectorValue)
         put("bitStart", bitStart)
         put("bitLength", bitLength)
+        put("updateMode", updateMode)
         put("enabled", enabled)
     }
 
@@ -60,6 +65,7 @@ data class SignalDef(
             selectorValue = o.optInt("selectorValue", 0),
             bitStart = o.optInt("bitStart", -1),
             bitLength = o.optInt("bitLength", 0),
+            updateMode = o.optString("updateMode", "EVENT"),
             enabled = o.optBoolean("enabled", true)
         )
     }

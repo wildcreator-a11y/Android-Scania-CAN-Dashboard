@@ -5,6 +5,8 @@ import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.*
 import com.hoho.android.usbserial.driver.UsbSerialProber
 
@@ -17,6 +19,13 @@ class MainActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var status: TextView
     private val diag = StringBuilder()
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshRunnable = object : Runnable {
+        override fun run() {
+            refreshValues()
+            handler.postDelayed(this, 250)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,9 +45,21 @@ class MainActivity : Activity() {
             setOnClickListener { connectUsb() }
         })
         root.addView(Button(this).apply {
-            text = "Настройки USB/CAN"; isAllCaps = false
+            text = "Настройки устройств"; isAllCaps = false
             setOnClickListener {
-                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+                startActivity(Intent(this@MainActivity, DeviceSettingsActivity::class.java))
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Настройки данных/датчиков"; isAllCaps = false
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, DataSettingsActivity::class.java))
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "Настройки экрана"; isAllCaps = false
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, ScreenSettingsActivity::class.java))
             }
         })
         root.addView(Button(this).apply {
@@ -50,7 +71,7 @@ class MainActivity : Activity() {
         root.addView(list)
         setContentView(ScrollView(this).apply { addView(root) })
         refreshList()
-        repo.addListener { runOnUiThread { refreshValues() } }
+        handler.post(refreshRunnable)
     }
 
     private fun log(s: String) {
@@ -68,11 +89,6 @@ class MainActivity : Activity() {
             log("VID=${Integer.toHexString(d.vendorId)} PID=${Integer.toHexString(d.productId)} " +
                     "class=${d.deviceClass} ifaces=${d.interfaceCount} " +
                     "name=${d.deviceName} perm=${mgr.hasPermission(d)}")
-            for (i in 0 until d.interfaceCount) {
-                val intf = d.getInterface(i)
-                log("  intf[$i] id=${intf.id} class=0x${Integer.toHexString(intf.interfaceClass)} " +
-                        "eps=${intf.endpointCount}")
-            }
         }
     }
 
@@ -80,41 +96,36 @@ class MainActivity : Activity() {
         val mgr = getSystemService(USB_SERVICE) as UsbManager
         diag.setLength(0)
 
-        // ESP по VID/PID из настроек
         var espDev: UsbDevice? = null
-        mgr.deviceList.values.forEach { dev ->
-            if (dev.vendorId == settings.espVendorId && dev.productId == settings.espProductId)
-                espDev = dev
+        if (settings.espVendorId >= 0) {
+            mgr.deviceList.values.forEach { dev ->
+                if (dev.vendorId == settings.espVendorId && dev.productId == settings.espProductId)
+                    espDev = dev
+            }
         }
         if (espDev == null) {
-            log("ESP ${Integer.toHexString(settings.espVendorId)}:${Integer.toHexString(settings.espProductId)} не найден")
+            log("ESP не выбран в настройках устройств")
         } else {
             val dev = espDev!!
             if (!mgr.hasPermission(dev)) {
-                log("ESP: запрос разрешения")
                 UsbPermissionHelper.request(mgr, dev, this) { granted ->
-                    log("ESP permission=$granted")
                     if (granted) openEsp(mgr, dev)
                 }
             } else openEsp(mgr, dev)
         }
 
-        // CANable по VID/PID из настроек
-        if (settings.canEnabled) {
+        if (settings.canEnabled && settings.canVendorId >= 0) {
             var canDev: UsbDevice? = null
             mgr.deviceList.values.forEach { dev ->
                 if (dev.vendorId == settings.canVendorId && dev.productId == settings.canProductId)
                     canDev = dev
             }
             if (canDev == null) {
-                log("CANable ${Integer.toHexString(settings.canVendorId)}:${Integer.toHexString(settings.canProductId)} не найден")
-                dumpUsb()
+                log("CANable не выбран в настройках устройств")
             } else {
                 val dev = canDev!!
                 if (!mgr.hasPermission(dev)) {
-                    log("CANable: запрос разрешения")
                     UsbPermissionHelper.request(mgr, dev, this) { granted ->
-                        log("CANable permission=$granted")
                         if (granted) openCanable(mgr, dev)
                     }
                 } else openCanable(mgr, dev)
@@ -125,10 +136,7 @@ class MainActivity : Activity() {
     private fun openEsp(mgr: UsbManager, dev: UsbDevice) {
         val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(mgr)
         val drv = drivers.firstOrNull { it.device == dev }
-        if (drv == null) {
-            log("ESP: драйвер не найден")
-            return
-        }
+        if (drv == null) { log("ESP: драйвер не найден"); return }
         esp = EspSerialClient()
         if (esp?.open(mgr, drv) == true) {
             repo.attachEsp(esp!!)
@@ -144,7 +152,7 @@ class MainActivity : Activity() {
             repo.attachCan(client)
             log("CANable запущен на ${settings.canBitrateKbps} кбит/с, brp=${settings.canBrp()}")
         } else {
-            log("CANable не открылся (см. лог выше)")
+            log("CANable не открылся")
         }
     }
 
@@ -174,7 +182,7 @@ class MainActivity : Activity() {
         }
         val base = if (sb.isEmpty()) "Нет данных" else sb.toString()
         status.text = if (diag.isEmpty()) base else "$base\n---\n$diag"
-        repo.sendOverridesToEsp()
+        repo.sendOverridesToEsp(settings.espTxIntervalMs)
     }
 
     override fun onResume() {
@@ -184,6 +192,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(refreshRunnable)
         esp?.close()
         can?.close()
     }

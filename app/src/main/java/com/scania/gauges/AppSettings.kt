@@ -6,19 +6,19 @@ class AppSettings(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("scania_settings", Context.MODE_PRIVATE)
 
     var espVendorId: Int
-        get() = prefs.getInt("esp_vid", 0x1A86)
+        get() = prefs.getInt("esp_vid", -1)
         set(v) = prefs.edit().putInt("esp_vid", v).apply()
 
     var espProductId: Int
-        get() = prefs.getInt("esp_pid", 0x7523)
+        get() = prefs.getInt("esp_pid", -1)
         set(v) = prefs.edit().putInt("esp_pid", v).apply()
 
     var canVendorId: Int
-        get() = prefs.getInt("can_vid", 0x1D50)
+        get() = prefs.getInt("can_vid", -1)
         set(v) = prefs.edit().putInt("can_vid", v).apply()
 
     var canProductId: Int
-        get() = prefs.getInt("can_pid", 0x606F)
+        get() = prefs.getInt("can_pid", -1)
         set(v) = prefs.edit().putInt("can_pid", v).apply()
 
     var canBitrateKbps: Int
@@ -29,7 +29,10 @@ class AppSettings(ctx: Context) {
         get() = prefs.getBoolean("can_enabled", true)
         set(v) = prefs.edit().putBoolean("can_enabled", v).apply()
 
-    /** brp для 48 МГц при 8 tq: brp = 6000 / kbps */
+    var espTxIntervalMs: Int
+        get() = prefs.getInt("esp_tx_interval", 200)
+        set(v) = prefs.edit().putInt("esp_tx_interval", v).apply()
+
     fun canBrp(): Int = when (canBitrateKbps) {
         125 -> 48
         250 -> 24

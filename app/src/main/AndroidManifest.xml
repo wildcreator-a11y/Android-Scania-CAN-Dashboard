@@ -18,15 +18,13 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".SignalEditorActivity"
-            android:exported="false"
-            android:screenOrientation="landscape" />
-
-        <activity
-            android:name=".SettingsActivity"
-            android:exported="false"
-            android:screenOrientation="landscape" />
-
+        <activity android:name=".SignalEditorActivity"
+            android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".DeviceSettingsActivity"
+            android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".DataSettingsActivity"
+            android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".ScreenSettingsActivity"
+            android:exported="false" android:screenOrientation="landscape" />
     </application>
 </manifest>
