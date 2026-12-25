@@ -5,8 +5,8 @@ class TextInfoParser(private val store: TextInfoStore) {
     private companion object {
         const val CAN_TP_CM = 0x18ECFF25
         const val CAN_TP_DT = 0x18EBFF25
-        const val PGN_VIN = 0x00FEEC         // 65260, Vehicle Identification
-        const val PGN_DRIVER_CARD = 0x00FE6B // 65131, Driver Card
+        const val PGN_VIN = 0x00FEEC         // 65260 — Vehicle Identification
+        const val PGN_DRIVER_CARD = 0x00FE6B // 65131 — Driver Card (Scania)
     }
 
     private var currentPgn: Int = -1
