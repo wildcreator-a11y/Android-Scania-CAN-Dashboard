@@ -15,6 +15,7 @@ class TelemetryRepository(private val store: SignalStore) {
 
     private var esp: EspSerialClient? = null
     private var can: GsUsbCanClient? = null
+    private var textParser: TextInfoParser? = null
     @Volatile private var lastEspTx = 0L
 
     fun attachEsp(client: EspSerialClient) {
@@ -24,8 +25,15 @@ class TelemetryRepository(private val store: SignalStore) {
 
     fun attachCan(client: GsUsbCanClient) {
         can = client
-        client.frameListener = { frame -> decoder.decode(frame, ::put) }
+        client.frameListener = { frame ->
+            textParser?.onFrame(frame)
+            decoder.decode(frame, ::put)
+        }
         client.errorListener = {}
+    }
+
+    fun attachTextParser(p: TextInfoParser) {
+        textParser = p
     }
 
     fun addListener(l: () -> Unit) { listeners.add(l) }
@@ -40,8 +48,7 @@ class TelemetryRepository(private val store: SignalStore) {
         val def = store.byId(id) ?: return
         if (!def.enabled) return
 
-        val rawKey = id
-        val prevRaw = rawValues[rawKey]
+        val prevRaw = rawValues[id]
         val newRaw = value.toRawBits().toLong()
         val changed = prevRaw == null || prevRaw != newRaw
 
@@ -49,7 +56,7 @@ class TelemetryRepository(private val store: SignalStore) {
         val minInterval = when (mode) {
             "FAST" -> 100L
             "SLOW" -> 1000L
-            else -> Long.MAX_VALUE // EVENT
+            else -> Long.MAX_VALUE
         }
         val last = lastUiUpdate[id] ?: 0L
 
@@ -60,7 +67,7 @@ class TelemetryRepository(private val store: SignalStore) {
 
         if (!shouldUpdate) return
 
-        rawValues[rawKey] = newRaw
+        rawValues[id] = newRaw
         lastUiUpdate[id] = now
         values[id] = value
         updated[id] = now

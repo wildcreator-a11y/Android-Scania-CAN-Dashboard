@@ -14,6 +14,7 @@ class MainActivity : Activity() {
     private lateinit var store: SignalStore
     private lateinit var repo: TelemetryRepository
     private lateinit var settings: AppSettings
+    private lateinit var textStore: TextInfoStore
     private var esp: EspSerialClient? = null
     private var can: GsUsbCanClient? = null
     private lateinit var list: LinearLayout
@@ -32,6 +33,8 @@ class MainActivity : Activity() {
         store = SignalStore(this)
         repo = TelemetryRepository(store)
         settings = AppSettings(this)
+        textStore = TextInfoStore(this)
+        repo.attachTextParser(TextInfoParser(textStore))
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

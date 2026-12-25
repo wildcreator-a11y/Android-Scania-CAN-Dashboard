@@ -18,4 +18,6 @@ class TextInfoStore(ctx: Context) {
         set(v) = prefs.edit().putString("driver_card", v).apply()
 
     var driverCardRaw: String
-        get() = prefs.getString("driver
+        get() = prefs.getString("driver_card_raw", "") ?: ""
+        set(v) = prefs.edit().putString("driver_card_raw", v).apply()
+}
