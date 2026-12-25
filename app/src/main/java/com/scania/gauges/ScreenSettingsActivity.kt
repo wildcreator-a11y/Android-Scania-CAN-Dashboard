@@ -7,6 +7,8 @@ import android.widget.*
 class ScreenSettingsActivity : Activity() {
     private lateinit var settings: AppSettings
     private lateinit var brightness: BrightnessController
+    private val steps = listOf(2, 4, 8, 14, 22, 32, 44, 58, 76, 100)
+    private val fields = LinkedHashMap<Int, EditText>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -18,44 +20,55 @@ class ScreenSettingsActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
 
-        val tvPerm = TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = if (brightness.canWrite()) "Разрешение на яркость: есть"
-                   else "Разрешение на яркость: НЕТ (нажмите кнопку)"
-        }
-        root.addView(tvPerm)
-
+                   else "Разрешение на яркость: НЕТ"
+        })
         root.addView(Button(this).apply {
             text = "Разрешить управление яркостью"; isAllCaps = false
             setOnClickListener { brightness.requestWritePermission() }
         })
 
         val cbAuto = CheckBox(this).apply {
-            text = "Авто-яркость от подсветки Scania (esp.ill_pct)"
+            text = "Авто-яркость по ступеням Scania"
             isChecked = settings.autoBrightness
         }
         root.addView(cbAuto)
 
-        root.addView(TextView(this).apply { text = "Яркость min (0–100):" })
-        val etMin = EditText(this).apply { setText(settings.brightnessMin.toString()) }
-        root.addView(etMin)
-
-        root.addView(TextView(this).apply { text = "Яркость max (0–100):" })
-        val etMax = EditText(this).apply { setText(settings.brightnessMax.toString()) }
-        root.addView(etMax)
-
-        root.addView(Button(this).apply {
-            text = "Применить вручную (min сейчас)"; isAllCaps = false
-            setOnClickListener {
-                brightness.setBrightnessPercent(etMin.text.toString().toIntOrNull() ?: 30)
-            }
+        val map = settings.brightnessMap()
+        root.addView(TextView(this).apply {
+            text = "Scania % → яркость магнитолы (0–255):"
         })
+
+        steps.forEach { step ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 4, 0, 4)
+            }
+            row.addView(TextView(this).apply {
+                text = "$step%"
+                layoutParams = LinearLayout.LayoutParams(80, LinearLayout.LayoutParams.WRAP_CONTENT)
+            })
+            val et = EditText(this).apply {
+                setText(map[step]?.toString() ?: "")
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                layoutParams = LinearLayout.LayoutParams(120, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+            fields[step] = et
+            row.addView(et)
+            root.addView(row)
+        }
 
         root.addView(Button(this).apply {
             text = "Сохранить"; isAllCaps = false
             setOnClickListener {
+                val newMap = LinkedHashMap<Int, Int>()
+                fields.forEach { (step, et) ->
+                    val v = et.text.toString().toIntOrNull()
+                    if (v != null) newMap[step] = v.coerceIn(0, 255)
+                }
+                settings.saveBrightnessMap(newMap)
                 settings.autoBrightness = cbAuto.isChecked
-                settings.brightnessMin = (etMin.text.toString().toIntOrNull() ?: 20).coerceIn(0, 100)
-                settings.brightnessMax = (etMax.text.toString().toIntOrNull() ?: 90).coerceIn(0, 100)
                 finish()
             }
         })
@@ -65,7 +78,6 @@ class ScreenSettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // обновить индикатор разрешения
         recreate()
     }
 }

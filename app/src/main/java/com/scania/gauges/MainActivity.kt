@@ -25,11 +25,13 @@ class MainActivity : Activity() {
     private val diag = StringBuilder()
     private val handler = Handler(Looper.getMainLooper())
     private var lastAppliedBrightness = -1
+    private var lastIllPercent = -1
+    private var lastBrightnessApplyMs = 0L
     private val refreshRunnable = object : Runnable {
         override fun run() {
             refreshValues()
             applyAutoBrightness()
-            handler.postDelayed(this, 250)
+            handler.postDelayed(this, 500)
         }
     }
 
@@ -42,7 +44,6 @@ class MainActivity : Activity() {
         brightness = BrightnessController(this)
         repo.attachTextParser(TextInfoParser(textStore))
 
-        // Запуск Foreground Service — процесс не будет убит в фоне
         val svcIntent = Intent(this, CanForegroundService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svcIntent)
         else startService(svcIntent)
@@ -93,13 +94,28 @@ class MainActivity : Activity() {
         val ill = repo.get("esp.ill_pct") ?: return
         if (repo.ageMs("esp.ill_pct") > 5000) return
         val p = ill.toInt().coerceIn(0, 100)
-        val min = settings.brightnessMin
-        val max = settings.brightnessMax
-        val target = min + (max - min) * p / 100
-        if (lastAppliedBrightness < 0 || abs(target - lastAppliedBrightness) >= 5) {
-            brightness.setBrightnessPercent(target)
-            lastAppliedBrightness = target
+
+        // Обновляем только если Scania % реально изменился
+        if (p == lastIllPercent) return
+
+        val map = settings.brightnessMap()
+        if (map.isEmpty()) return
+
+        // Берём ближайшую ступень (или точное совпадение)
+        val step = map.keys.minByOrNull { abs(it - p) } ?: return
+        val target = map[step] ?: return
+
+        val now = System.currentTimeMillis()
+        if (now - lastBrightnessApplyMs < 500) return
+        if (lastAppliedBrightness >= 0 && abs(target - lastAppliedBrightness) < 3) {
+            lastIllPercent = p
+            return
         }
+
+        brightness.setBrightnessRaw(target)
+        lastAppliedBrightness = target
+        lastIllPercent = p
+        lastBrightnessApplyMs = now
     }
 
     private fun log(s: String) {
@@ -223,6 +239,5 @@ class MainActivity : Activity() {
         handler.removeCallbacks(refreshRunnable)
         esp?.close()
         can?.close()
-        // Service не останавливаем — он держит процесс живым
     }
 }

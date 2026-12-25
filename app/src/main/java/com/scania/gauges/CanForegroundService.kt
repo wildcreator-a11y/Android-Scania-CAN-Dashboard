@@ -20,7 +20,7 @@ class CanForegroundService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Scania Gauges CAN",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Мониторинг CAN-шины"
                 setShowBadge(false)
@@ -31,21 +31,17 @@ class CanForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification: Notification = if (Build.VERSION.SDK_INT >= 26) {
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("Scania Gauges")
-                .setContentText("Мониторинг CAN-шины")
-                .setSmallIcon(android.R.drawable.ic_menu_compass)
-                .setOngoing(true)
-                .build()
         } else {
             Notification.Builder(this)
-                .setContentTitle("Scania Gauges")
-                .setContentText("Мониторинг CAN-шины")
-                .setSmallIcon(android.R.drawable.ic_menu_compass)
-                .setOngoing(true)
-                .build()
         }
+        val notification = builder
+            .setContentTitle("Scania Gauges")
+            .setContentText("Мониторинг CAN-шины")
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setOngoing(true)
+            .build()
         startForeground(NOTIFICATION_ID, notification)
         return START_STICKY
     }

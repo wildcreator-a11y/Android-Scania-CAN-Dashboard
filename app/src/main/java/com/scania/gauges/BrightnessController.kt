@@ -21,31 +21,41 @@ class BrightnessController(private val ctx: Context) {
         }
     }
 
-    fun setBrightnessPercent(percent: Int) {
+    /** Устанавливает режим «ручная яркость» один раз, чтобы не мигало. */
+    fun ensureManualMode() {
         if (!canWrite()) return
-        val p = percent.coerceIn(0, 100)
-        val value = (p * 255 / 100).coerceIn(1, 255)
         try {
-            Settings.System.putInt(
+            val cur = Settings.System.getInt(
                 ctx.contentResolver,
                 Settings.System.SCREEN_BRIGHTNESS_MODE,
-                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
             )
+            if (cur != Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) {
+                Settings.System.putInt(
+                    ctx.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun setBrightnessRaw(value: Int) {
+        if (!canWrite()) return
+        val v = value.coerceIn(0, 255)
+        try {
+            ensureManualMode()
             Settings.System.putInt(
                 ctx.contentResolver,
                 Settings.System.SCREEN_BRIGHTNESS,
-                value
+                v
             )
         } catch (_: Exception) {}
     }
 
-    fun getBrightnessPercent(): Int {
-        return try {
-            val value = Settings.System.getInt(
-                ctx.contentResolver,
-                Settings.System.SCREEN_BRIGHTNESS, 128
-            )
-            (value * 100 / 255).coerceIn(0, 100)
-        } catch (_: Exception) { 50 }
-    }
+    fun getBrightnessRaw(): Int =
+        try {
+            Settings.System.getInt(ctx.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS, 128)
+        } catch (_: Exception) { 128 }
 }

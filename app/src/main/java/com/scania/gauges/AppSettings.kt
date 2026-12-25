@@ -33,17 +33,32 @@ class AppSettings(ctx: Context) {
         get() = prefs.getInt("esp_tx_interval", 200)
         set(v) = prefs.edit().putInt("esp_tx_interval", v).apply()
 
-   var autoBrightness: Boolean
+    var autoBrightness: Boolean
         get() = prefs.getBoolean("auto_brightness", false)
         set(v) = prefs.edit().putBoolean("auto_brightness", v).apply()
 
-   var brightnessMin: Int
-        get() = prefs.getInt("brightness_min", 20)
-        set(v) = prefs.edit().putInt("brightness_min", v).apply()
+    /** Строка вида "2:40,4:60,8:80,..." — Scania % → яркость магнитолы 0..255 */
+    var brightnessMapRaw: String
+        get() = prefs.getString("brightness_map",
+            "2:40,4:60,8:80,14:100,22:120,32:140,44:160,58:180,76:210,100:240") ?: ""
+        set(v) = prefs.edit().putString("brightness_map", v).apply()
 
-   var brightnessMax: Int
-        get() = prefs.getInt("brightness_max", 90)
-        set(v) = prefs.edit().putInt("brightness_max", v).apply()
+    fun brightnessMap(): Map<Int, Int> {
+        val out = LinkedHashMap<Int, Int>()
+        brightnessMapRaw.split(',').forEach { part ->
+            val kv = part.trim().split(':')
+            if (kv.size == 2) {
+                val k = kv[0].toIntOrNull() ?: return@forEach
+                val v = kv[1].toIntOrNull() ?: return@forEach
+                out[k] = v.coerceIn(0, 255)
+            }
+        }
+        return out
+    }
+
+    fun saveBrightnessMap(map: Map<Int, Int>) {
+        brightnessMapRaw = map.entries.joinToString(",") { "${it.key}:${it.value}" }
+    }
 
     fun canBrp(): Int = when (canBitrateKbps) {
         125 -> 48
