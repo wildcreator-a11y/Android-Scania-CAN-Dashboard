@@ -35,6 +35,17 @@ class SignalStore(ctx: Context) {
         } catch (_: Exception) {}
     }
 
+    fun remove(id: String) {
+        defs.removeAll { it.id == id }
+        save()
+    }
+
+    fun resetToDefaults() {
+        defs.clear()
+        createDefaults()
+        save()
+    }
+
     private fun load(): Boolean {
         if (!file.exists()) return false
         return try {

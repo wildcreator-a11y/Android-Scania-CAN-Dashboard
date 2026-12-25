@@ -8,25 +8,29 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.widget.*
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import kotlin.math.abs
 
 class MainActivity : Activity() {
+    private val app: App get() = application as App
     private lateinit var store: SignalStore
     private lateinit var repo: TelemetryRepository
     private lateinit var settings: AppSettings
-    private lateinit var textStore: TextInfoStore
     private lateinit var brightness: BrightnessController
     private var esp: EspSerialClient? = null
     private var can: GsUsbCanClient? = null
+    private lateinit var statusView: TextView
     private lateinit var list: LinearLayout
-    private lateinit var status: TextView
-    private val diag = StringBuilder()
+    private var rootView: View? = null
+    private val valueViews = HashMap<String, TextView>()
     private val handler = Handler(Looper.getMainLooper())
     private var lastAppliedBrightness = -1
     private var lastIllPercent = -1
     private var lastBrightnessApplyMs = 0L
+
     private val refreshRunnable = object : Runnable {
         override fun run() {
             refreshValues()
@@ -37,12 +41,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = SignalStore(this)
-        repo = TelemetryRepository(store)
-        settings = AppSettings(this)
-        textStore = TextInfoStore(this)
-        brightness = BrightnessController(this)
-        repo.attachTextParser(TextInfoParser(textStore))
+        store = app.store
+        repo = app.repo
+        settings = app.settings
+        brightness = app.brightness
 
         val svcIntent = Intent(this, CanForegroundService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svcIntent)
@@ -52,41 +54,30 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 24)
         }
-        status = TextView(this).apply { text = "USB не подключён" }
-        root.addView(status)
 
-        root.addView(Button(this).apply {
-            text = "Найти ESP и CANable"; isAllCaps = false
-            setOnClickListener { connectUsb() }
+        statusView = Ui.text(this, "USB не подключён", 14f, Ui.TEXT)
+        root.addView(statusView)
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        btnRow.addView(Ui.accentButton(this, "Подключить") { connectUsb() })
+        btnRow.addView(Ui.button(this, "Настройки") {
+            startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         })
-        root.addView(Button(this).apply {
-            text = "Настройки устройств"; isAllCaps = false
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, DeviceSettingsActivity::class.java))
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Настройки данных/датчиков"; isAllCaps = false
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, DataSettingsActivity::class.java))
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "Настройки экрана"; isAllCaps = false
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, ScreenSettingsActivity::class.java))
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "USB: диагностика"; isAllCaps = false
-            setOnClickListener { dumpUsb() }
-        })
+        root.addView(btnRow)
 
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
-        setContentView(ScrollView(this).apply { addView(root) })
+
+        rootView = Ui.scroll(this, settings.backgroundStyle, root)
+        setContentView(rootView)
         refreshList()
         handler.post(refreshRunnable)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rootView?.background = Ui.background(this, settings.backgroundStyle)
+        refreshList()
     }
 
     private fun applyAutoBrightness() {
@@ -94,51 +85,27 @@ class MainActivity : Activity() {
         val ill = repo.get("esp.ill_pct") ?: return
         if (repo.ageMs("esp.ill_pct") > 5000) return
         val p = ill.toInt().coerceIn(0, 100)
-
-        // Обновляем только если Scania % реально изменился
         if (p == lastIllPercent) return
-
         val map = settings.brightnessMap()
         if (map.isEmpty()) return
-
-        // Берём ближайшую ступень (или точное совпадение)
         val step = map.keys.minByOrNull { abs(it - p) } ?: return
         val target = map[step] ?: return
-
         val now = System.currentTimeMillis()
         if (now - lastBrightnessApplyMs < 500) return
         if (lastAppliedBrightness >= 0 && abs(target - lastAppliedBrightness) < 3) {
             lastIllPercent = p
             return
         }
-
         brightness.setBrightnessRaw(target)
         lastAppliedBrightness = target
         lastIllPercent = p
         lastBrightnessApplyMs = now
     }
 
-    private fun log(s: String) {
-        runOnUiThread {
-            diag.append(s).append('\n')
-            status.text = diag.toString()
-        }
-    }
-
-    private fun dumpUsb() {
-        val mgr = getSystemService(USB_SERVICE) as UsbManager
-        diag.setLength(0)
-        log("USB устройств: ${mgr.deviceList.size}")
-        mgr.deviceList.values.forEach { d ->
-            log("VID=${Integer.toHexString(d.vendorId)} PID=${Integer.toHexString(d.productId)} " +
-                    "class=${d.deviceClass} ifaces=${d.interfaceCount} " +
-                    "name=${d.deviceName} perm=${mgr.hasPermission(d)}")
-        }
-    }
-
     private fun connectUsb() {
         val mgr = getSystemService(USB_SERVICE) as UsbManager
-        diag.setLength(0)
+        val diag = StringBuilder()
+        diag.append("Поиск устройств...\n")
 
         var espDev: UsbDevice? = null
         if (settings.espVendorId >= 0) {
@@ -148,7 +115,7 @@ class MainActivity : Activity() {
             }
         }
         if (espDev == null) {
-            log("ESP не выбран в настройках устройств")
+            diag.append("ESP не выбран в настройках устройств\n")
         } else {
             val dev = espDev!!
             if (!mgr.hasPermission(dev)) {
@@ -165,7 +132,7 @@ class MainActivity : Activity() {
                     canDev = dev
             }
             if (canDev == null) {
-                log("CANable не выбран в настройках устройств")
+                diag.append("CANable не выбран в настройках устройств\n")
             } else {
                 val dev = canDev!!
                 if (!mgr.hasPermission(dev)) {
@@ -175,63 +142,52 @@ class MainActivity : Activity() {
                 } else openCanable(mgr, dev)
             }
         }
+        statusView.text = diag.toString()
     }
 
     private fun openEsp(mgr: UsbManager, dev: UsbDevice) {
         val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(mgr)
         val drv = drivers.firstOrNull { it.device == dev }
-        if (drv == null) { log("ESP: драйвер не найден"); return }
+        if (drv == null) { statusView.text = "ESP: драйвер не найден"; return }
         esp = EspSerialClient()
         if (esp?.open(mgr, drv) == true) {
             repo.attachEsp(esp!!)
-            log("ESP открыт")
-        } else log("ESP не открылся")
+            statusView.text = "ESP открыт"
+        } else statusView.text = "ESP не открылся"
     }
 
     private fun openCanable(mgr: UsbManager, dev: UsbDevice) {
         val client = GsUsbCanClient(mgr, settings.canBrp())
-        client.errorListener = { e -> log("CAN: $e") }
+        client.errorListener = { }
         can = client
         if (client.open(dev)) {
             repo.attachCan(client)
-            log("CANable запущен на ${settings.canBitrateKbps} кбит/с, brp=${settings.canBrp()}")
+            statusView.text = "CANable запущен на ${settings.canBitrateKbps} кбит/с"
         } else {
-            log("CANable не открылся")
+            statusView.text = "CANable не открылся"
         }
     }
 
     private fun refreshList() {
         list.removeAllViews()
-        store.all().forEach { d ->
-            list.addView(Button(this).apply {
-                text = "${d.title}  [${d.id}]"
-                isAllCaps = false
-                setOnClickListener {
-                    startActivity(Intent(this@MainActivity, SignalEditorActivity::class.java)
-                        .putExtra("id", d.id))
-                }
-            })
+        valueViews.clear()
+        store.all().filter { it.enabled }.forEach { d ->
+            val panel = Ui.panel(this)
+            panel.addView(Ui.text(this, d.title, 14f, Ui.TEXT))
+            val tv = Ui.valueText(this, "—", 24f)
+            valueViews[d.id] = tv
+            panel.addView(tv)
+            list.addView(panel)
         }
     }
 
     private fun refreshValues() {
-        val sb = StringBuilder()
-        store.all().forEach { d ->
-            val v = repo.get(d.id)
-            if (v != null) {
-                sb.append(d.title).append(": ")
-                    .append(String.format("%.2f", v)).append(" ")
-                    .append(d.unit).append("\n")
-            }
+        valueViews.forEach { (id, tv) ->
+            val v = repo.get(id)
+            val def = store.byId(id)
+            tv.text = if (v != null) String.format("%.1f %s", v, def?.unit ?: "") else "—"
         }
-        val base = if (sb.isEmpty()) "Нет данных" else sb.toString()
-        status.text = if (diag.isEmpty()) base else "$base\n---\n$diag"
         repo.sendOverridesToEsp(settings.espTxIntervalMs)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        refreshList()
     }
 
     override fun onDestroy() {

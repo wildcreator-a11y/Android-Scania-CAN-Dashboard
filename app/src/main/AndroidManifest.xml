@@ -8,9 +8,10 @@
         xmlns:tools="http://schemas.android.com/tools" />
 
     <application
+        android:name=".App"
         android:allowBackup="true"
         android:label="Scania Gauges"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
             android:name=".MainActivity"
@@ -22,13 +23,17 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".SignalEditorActivity"
+        <activity android:name=".SettingsActivity"
             android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".DeviceSettingsActivity"
             android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".DataSettingsActivity"
             android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".ScreenSettingsActivity"
+            android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".RawDataActivity"
+            android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".SignalEditorActivity"
             android:exported="false" android:screenOrientation="landscape" />
 
         <service

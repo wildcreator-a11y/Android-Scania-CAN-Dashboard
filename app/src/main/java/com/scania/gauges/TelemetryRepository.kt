@@ -17,6 +17,8 @@ class TelemetryRepository(private val store: SignalStore) {
     private var can: GsUsbCanClient? = null
     private var textParser: TextInfoParser? = null
     @Volatile private var lastEspTx = 0L
+    @Volatile private var canFrames = 0L
+    @Volatile private var canErrors = 0L
 
     fun attachEsp(client: EspSerialClient) {
         esp = client
@@ -26,15 +28,19 @@ class TelemetryRepository(private val store: SignalStore) {
     fun attachCan(client: GsUsbCanClient) {
         can = client
         client.frameListener = { frame ->
+            canFrames++
             textParser?.onFrame(frame)
             decoder.decode(frame, ::put)
         }
-        client.errorListener = {}
+        client.errorListener = { canErrors++ }
     }
 
     fun attachTextParser(p: TextInfoParser) {
         textParser = p
     }
+
+    fun getCanFrames(): Long = canFrames
+    fun getCanErrors(): Long = canErrors
 
     fun addListener(l: () -> Unit) { listeners.add(l) }
     fun removeListener(l: () -> Unit) { listeners.remove(l) }

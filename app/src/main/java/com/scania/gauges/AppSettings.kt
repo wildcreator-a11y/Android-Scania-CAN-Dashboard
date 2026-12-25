@@ -37,7 +37,10 @@ class AppSettings(ctx: Context) {
         get() = prefs.getBoolean("auto_brightness", false)
         set(v) = prefs.edit().putBoolean("auto_brightness", v).apply()
 
-    /** Строка вида "2:40,4:60,8:80,..." — Scania % → яркость магнитолы 0..255 */
+    var backgroundStyle: String
+        get() = prefs.getString("background_style", "scania") ?: "scania"
+        set(v) = prefs.edit().putString("background_style", v).apply()
+
     var brightnessMapRaw: String
         get() = prefs.getString("brightness_map",
             "2:40,4:60,8:80,14:100,22:120,32:140,44:160,58:180,76:210,100:240") ?: ""
