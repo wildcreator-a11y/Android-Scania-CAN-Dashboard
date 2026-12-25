@@ -50,41 +50,56 @@ class SignalStore(ctx: Context) {
     }
 
     private fun createDefaults() {
+        // ESP JSON
         addEsp("esp.ign", "Зажигание", "ign", "", "SLOW")
         addEsp("esp.eng", "Двигатель работает", "eng", "", "SLOW")
         addEsp("esp.spd", "Скорость ESP", "spd", "км/ч", "FAST")
+        addEsp("esp.cc", "Круиз-задание ESP", "cc", "км/ч", "SLOW")
         addEsp("esp.temp", "Температура ESP", "temp", "°C", "SLOW")
         addEsp("esp.baro", "Давление ESP", "baro", "кПа", "SLOW")
         addEsp("esp.ax0", "Ось 1 ESP", "ax0", "кг", "SLOW")
         addEsp("esp.ax1", "Ось 2 ESP", "ax1", "кг", "SLOW")
         addEsp("esp.ax2", "Ось 3 ESP", "ax2", "кг", "SLOW")
         addEsp("esp.odo", "Одометр ESP", "odo", "км", "SLOW")
+        addEsp("esp.trip", "Суточный пробег", "trip", "км", "SLOW")
         addEsp("esp.ill_pct", "Яркость ILL", "ill_pct", "%", "SLOW")
+        addEsp("esp.acc", "Выход ACC", "acc", "", "EVENT")
+        addEsp("esp.ill", "Выход ILL", "ill", "", "EVENT")
+        addEsp("esp.rev", "Выход REV", "rev", "", "EVENT")
         addEsp("esp.brk", "Стояночный тормоз ESP", "brk", "", "EVENT")
         addEsp("esp.lmask", "Маска света", "lmask", "", "EVENT")
-        addEsp("esp.ped_b", "Педаль тормоза", "ped_b", "", "EVENT")
-        addEsp("esp.ped_c", "Педаль сцепления", "ped_c", "", "EVENT")
+        addEsp("esp.ped_b", "Педаль тормоза ESP", "ped_b", "", "EVENT")
+        addEsp("esp.ped_c", "Педаль сцепления ESP", "ped_c", "", "EVENT")
 
+        // CAN — подтверждённые сигналы
         addCan("can.speed", "Скорость CAN", 0x18FEF127, 1, 2, true, 1f / 256f, 0f, "км/ч", "FAST")
-        addCan("can.cc", "Круиз-задание", 0x18FEF127, 5, 1, true, 1f, 0f, "км/ч", "SLOW")
+        addCan("can.cc", "Круиз-задание CAN", 0x18FEF127, 5, 1, true, 1f, 0f, "км/ч", "SLOW")
         addCan("can.ambient", "Температура воздуха", 0x18FEF527, 3, 2, true, 0.03125f, -273f, "°C", "SLOW")
         addCan("can.baro", "Барометр", 0x18FEF527, 0, 1, true, 0.5f, 0f, "кПа", "SLOW")
         addCan("can.odo", "Одометр CAN", 0x18FEC1EE, 0, 4, true, 0.005f, 0f, "км", "SLOW")
-	addCan("can.rpm", "������� ���������", 0x0CF00400, 3, 2, true, 0.125f, 0f, "��/���", "FAST")
-	addCan("can.coolant", "����������� ��", 0x18FEEE00, 0, 1, true, 1f, -40f, "�C", "SLOW")
-	addCan("can.accel_pedal", "������ ������������", 0x0CF00300, 1, 1, true, 0.4f, 0f, "%", "FAST")
-	addCan("can.engine_load", "�������� ���������", 0x0CF00300, 2, 1, true, 1f, 0f, "%", "FAST")
-	addCan("can.oil_level", "������� �����", 0x18FEEF00, 2, 1, true, 0.4f, 0f, "%", "SLOW")
-	addCan("can.oil_pressure", "�������� �����", 0x18FEEF00, 3, 1, true, 4f, 0f, "���", "FAST")
-	addCan("can.engine_hours", "��������", 0x18FEE500, 0, 2, true, 0.05f, 0f, "�", "SLOW")
-	addCan("can.fuel_level", "������� �������", 0x18FEFC47, 1, 1, true, 0.4f, 0f, "%", "SLOW")
-	addCan("can.def_level", "������� DEF", 0x18FE5625, 0, 1, true, 0.4f, 0f, "%", "SLOW")
-	addCan("can.brake_pressure", "�������� � ��������� �������", 0x14F0090B, 3, 1, true, 0.1f, 0f, "���", "FAST")
-	addCan("can.brake_pedal", "������ ������� (EBC1)", 0x18F0010B, 1, 1, true, 0.4f, 0f, "%", "FAST")
+        addCan("can.rpm", "Обороты двигателя", 0x0CF00400, 3, 2, true, 0.125f, 0f, "об/мин", "FAST")
+        addCan("can.coolant", "Температура ОЖ", 0x18FEEE00, 0, 1, true, 1f, -40f, "°C", "SLOW")
+        addCan("can.accel_pedal", "Педаль акселератора", 0x0CF00300, 1, 1, true, 0.4f, 0f, "%", "FAST")
+        addCan("can.engine_load", "Нагрузка двигателя", 0x0CF00300, 2, 1, true, 1f, 0f, "%", "FAST")
+        addCan("can.oil_level", "Уровень масла", 0x18FEEF00, 2, 1, true, 0.4f, 0f, "%", "SLOW")
+        addCan("can.oil_pressure", "Давление масла", 0x18FEEF00, 3, 1, true, 4f, 0f, "кПа", "FAST")
+        addCan("can.engine_hours", "Моточасы", 0x18FEE500, 0, 2, true, 0.05f, 0f, "ч", "SLOW")
+        addCan("can.fuel_level", "Уровень топлива", 0x18FEFC47, 1, 1, true, 0.4f, 0f, "%", "SLOW")
+        addCan("can.brake_pedal", "Педаль тормоза EBC1", 0x18F0010B, 1, 1, true, 0.4f, 0f, "%", "FAST")
 
-        addCanSelector("can.ax0", "Ось 1 CAN", 0x18FEEA2F, 0, 0x0F, 1, 2, 0.5f, "кг", "SLOW")
-        addCanSelector("can.ax1", "Ось 2 CAN", 0x18FEEA2F, 0, 0x1F, 1, 2, 0.5f, "кг", "SLOW")
-        addCanSelector("can.ax2", "Ось 3 CAN", 0x18FEEA2F, 0, 0x2F, 1, 2, 0.5f, "кг", "SLOW")
+        // Воздух (Air Pressure Supply, 8 кПа/бит = 0.08 бар/бит)
+        addCan("can.air_c1", "Воздух контур 1", 0x18FEAE30, 0, 1, true, 0.08f, 0f, "бар", "FAST")
+        addCan("can.air_c2", "Воздух контур 2", 0x18FEAE30, 1, 1, true, 0.08f, 0f, "бар", "FAST")
+        addCan("can.air_c3", "Воздух контур 3", 0x18FEAE30, 2, 1, true, 0.08f, 0f, "бар", "FAST")
+        addCan("can.air_c4", "Воздух контур 4", 0x18FEAE30, 3, 1, true, 0.08f, 0f, "бар", "FAST")
+
+        // Вес по осям — кадр 18FEEA17 (не 2F!)
+        addCanSelector("can.ax0", "Ось 1 CAN", 0x18FEEA17, 0, 0x0F, 1, 2, 0.5f, "кг", "SLOW")
+        addCanSelector("can.ax1", "Ось 2 CAN", 0x18FEEA17, 0, 0x1F, 1, 2, 0.5f, "кг", "SLOW")
+        addCanSelector("can.ax2", "Ось 3 CAN", 0x18FEEA17, 0, 0x2F, 1, 2, 0.5f, "кг", "SLOW")
+
+        // DEF — пока отключено
+        addCan("can.def_level", "Уровень DEF", 0x18FE5625, 0, 1, true, 0.4f, 0f, "%", "SLOW", enabled = false)
     }
 
     private fun addEsp(id: String, title: String, key: String, unit: String, mode: String) {
@@ -95,26 +110,31 @@ class SignalStore(ctx: Context) {
     private fun addCan(
         id: String, title: String, canId: Int,
         start: Int, len: Int, le: Boolean,
-        scale: Float, offset: Float, unit: String, mode: String
-    ) {
-        defs.add(SignalDef(
+        scale: Float, offset: Float, unit: String, mode: String,
+        enabled: Boolean = true
+    ): SignalDef {
+        val d = SignalDef(
             id = id, title = title, source = "CAN",
             canId = canId, startByte = start, length = len,
             littleEndian = le, scale = scale, offset = offset,
-            unit = unit, updateMode = mode
-        ))
+            unit = unit, updateMode = mode, enabled = enabled
+        )
+        defs.add(d)
+        return d
     }
 
     private fun addCanSelector(
         id: String, title: String, canId: Int,
         selByte: Int, selVal: Int,
         start: Int, len: Int, scale: Float, unit: String, mode: String
-    ) {
-        defs.add(SignalDef(
+    ): SignalDef {
+        val d = SignalDef(
             id = id, title = title, source = "CAN",
             canId = canId, selectorByte = selByte, selectorValue = selVal,
             startByte = start, length = len, littleEndian = true,
             scale = scale, unit = unit, updateMode = mode
-        ))
+        )
+        defs.add(d)
+        return d
     }
 }
