@@ -50,7 +50,17 @@ class SignalStore(ctx: Context) {
     }
 
     private fun createDefaults() {
-        // ESP JSON
+        addEspDefaults()
+        addEngine()
+        addFuel()
+        addPneumatics()
+        addVehicle()
+        addTransmission()
+        addAux()
+    }
+
+    // ---------- ESP JSON ----------
+    private fun addEspDefaults() {
         addEsp("esp.ign", "Зажигание", "ign", "", "SLOW")
         addEsp("esp.eng", "Двигатель работает", "eng", "", "SLOW")
         addEsp("esp.spd", "Скорость ESP", "spd", "км/ч", "FAST")
@@ -70,38 +80,68 @@ class SignalStore(ctx: Context) {
         addEsp("esp.lmask", "Маска света", "lmask", "", "EVENT")
         addEsp("esp.ped_b", "Педаль тормоза ESP", "ped_b", "", "EVENT")
         addEsp("esp.ped_c", "Педаль сцепления ESP", "ped_c", "", "EVENT")
+    }
 
-        // CAN — подтверждённые сигналы
+    // ---------- Двигатель ----------
+    private fun addEngine() {
+        addCan("can.rpm", "Обороты двигателя", 0x0CF00400, 3, 2, true, 0.125f, 0f, "об/мин", "FAST")
+        addCan("can.torque_demand", "Запрошенный крутящий момент", 0x0CF00400, 1, 1, true, 1f, -125f, "%", "FAST")
+        addCan("can.torque_actual", "Фактический крутящий момент", 0x0CF00400, 2, 1, true, 1f, -125f, "%", "FAST")
+        addCan("can.accel_pedal", "Педаль акселератора", 0x0CF00300, 1, 1, true, 0.4f, 0f, "%", "FAST")
+        addCan("can.engine_load", "Нагрузка двигателя", 0x0CF00300, 2, 1, true, 1f, 0f, "%", "FAST")
+        addCan("can.coolant", "Температура ОЖ", 0x18FEEE00, 0, 1, true, 1f, -40f, "°C", "SLOW")
+        addCan("can.oil_level", "Уровень масла", 0x18FEEF00, 2, 1, true, 0.4f, 0f, "%", "SLOW")
+        addCan("can.oil_pressure", "Давление масла", 0x18FEEF00, 3, 1, true, 4f, 0f, "кПа", "FAST")
+        addCan("can.engine_hours", "Моточасы", 0x18FEE500, 0, 4, true, 0.05f, 0f, "ч", "SLOW")
+    }
+
+    // ---------- Топливо ----------
+    private fun addFuel() {
+        addCan("can.fuel_level", "Уровень топлива", 0x18FEFC47, 1, 1, true, 0.4f, 0f, "%", "SLOW")
+        addCan("can.fuel_used_total", "Общий расход топлива", 0x18FEE900, 4, 4, true, 0.5f, 0f, "л", "SLOW")
+        addCan("can.fuel_rate", "Мгновенный расход", 0x18FEF200, 0, 2, true, 0.05f, 0f, "л/ч", "FAST")
+        addCan("can.def_level", "Уровень DEF", 0x18FE5625, 0, 1, true, 0.4f, 0f, "%", "SLOW", enabled = false)
+    }
+
+    // ---------- Пневматика ----------
+    private fun addPneumatics() {
+        // Air Pressure Supply: подтверждены контуры 1 и 2 в байтах 2 и 3
+        addCan("can.air_c1", "Воздух контур 1", 0x18FEAE30, 2, 1, true, 0.08f, 0f, "бар", "FAST")
+        addCan("can.air_c2", "Воздух контур 2", 0x18FEAE30, 3, 1, true, 0.08f, 0f, "бар", "FAST")
+        // Байты 0 и 1 — тоже похожи на давление, но не подтверждены
+        addCan("can.air_c3", "Воздух (байт 0, не подтв.)", 0x18FEAE30, 0, 1, true, 0.08f, 0f, "бар", "SLOW", enabled = false)
+        addCan("can.air_c4", "Воздух (байт 1, не подтв.)", 0x18FEAE30, 1, 1, true, 0.08f, 0f, "бар", "SLOW", enabled = false)
+        addCan("can.brake_pedal", "Педаль тормоза EBC1", 0x18F0010B, 1, 1, true, 0.4f, 0f, "%", "FAST")
+    }
+
+    // ---------- Автомобиль: скорость, оси, пробег, тахограф ----------
+    private fun addVehicle() {
         addCan("can.speed", "Скорость CAN", 0x18FEF127, 1, 2, true, 1f / 256f, 0f, "км/ч", "FAST")
         addCan("can.cc", "Круиз-задание CAN", 0x18FEF127, 5, 1, true, 1f, 0f, "км/ч", "SLOW")
         addCan("can.ambient", "Температура воздуха", 0x18FEF527, 3, 2, true, 0.03125f, -273f, "°C", "SLOW")
         addCan("can.baro", "Барометр", 0x18FEF527, 0, 1, true, 0.5f, 0f, "кПа", "SLOW")
         addCan("can.odo", "Одометр CAN", 0x18FEC1EE, 0, 4, true, 0.005f, 0f, "км", "SLOW")
-        addCan("can.rpm", "Обороты двигателя", 0x0CF00400, 3, 2, true, 0.125f, 0f, "об/мин", "FAST")
-        addCan("can.coolant", "Температура ОЖ", 0x18FEEE00, 0, 1, true, 1f, -40f, "°C", "SLOW")
-        addCan("can.accel_pedal", "Педаль акселератора", 0x0CF00300, 1, 1, true, 0.4f, 0f, "%", "FAST")
-        addCan("can.engine_load", "Нагрузка двигателя", 0x0CF00300, 2, 1, true, 1f, 0f, "%", "FAST")
-        addCan("can.oil_level", "Уровень масла", 0x18FEEF00, 2, 1, true, 0.4f, 0f, "%", "SLOW")
-        addCan("can.oil_pressure", "Давление масла", 0x18FEEF00, 3, 1, true, 4f, 0f, "кПа", "FAST")
-        addCan("can.engine_hours", "Моточасы", 0x18FEE500, 0, 2, true, 0.05f, 0f, "ч", "SLOW")
-        addCan("can.fuel_level", "Уровень топлива", 0x18FEFC47, 1, 1, true, 0.4f, 0f, "%", "SLOW")
-        addCan("can.brake_pedal", "Педаль тормоза EBC1", 0x18F0010B, 1, 1, true, 0.4f, 0f, "%", "FAST")
+        addCan("can.tacho_speed", "Скорость тахографа", 0x0CFE6CEE, 6, 2, true, 1f / 256f, 0f, "км/ч", "SLOW")
+        addCan("can.tacho_driver1", "Статус водителя 1", 0x0CFE6CEE, 0, 1, true, 1f, 0f, "", "SLOW")
 
-        // Воздух (Air Pressure Supply, 8 кПа/бит = 0.08 бар/бит)
-        addCan("can.air_c1", "Воздух контур 1", 0x18FEAE30, 0, 1, true, 0.08f, 0f, "бар", "FAST")
-        addCan("can.air_c2", "Воздух контур 2", 0x18FEAE30, 1, 1, true, 0.08f, 0f, "бар", "FAST")
-        addCan("can.air_c3", "Воздух контур 3", 0x18FEAE30, 2, 1, true, 0.08f, 0f, "бар", "FAST")
-        addCan("can.air_c4", "Воздух контур 4", 0x18FEAE30, 3, 1, true, 0.08f, 0f, "бар", "FAST")
-
-        // Вес по осям — кадр 18FEEA17 (не 2F!)
         addCanSelector("can.ax0", "Ось 1 CAN", 0x18FEEA17, 0, 0x0F, 1, 2, 0.5f, "кг", "SLOW")
         addCanSelector("can.ax1", "Ось 2 CAN", 0x18FEEA17, 0, 0x1F, 1, 2, 0.5f, "кг", "SLOW")
         addCanSelector("can.ax2", "Ось 3 CAN", 0x18FEEA17, 0, 0x2F, 1, 2, 0.5f, "кг", "SLOW")
-
-        // DEF — пока отключено
-        addCan("can.def_level", "Уровень DEF", 0x18FE5625, 0, 1, true, 0.4f, 0f, "%", "SLOW", enabled = false)
     }
 
+    // ---------- Трансмиссия ----------
+    private fun addTransmission() {
+        addCan("can.gear_selected", "Выбранная передача", 0x18F00503, 0, 1, true, 1f, -125f, "", "SLOW")
+        addCan("can.gear_current", "Текущая передача", 0x18F00503, 3, 1, true, 1f, -125f, "", "SLOW")
+        addCan("can.retarder", "Крутящий момент ретардера", 0x18F00029, 1, 1, true, 1f, -125f, "%", "SLOW")
+    }
+
+    // ---------- Вспомогательное ----------
+    private fun addAux() {
+        addCan("can.cruise_switch", "Переключатель круиза", 0x18FEF127, 4, 1, true, 1f, 0f, "", "SLOW")
+    }
+
+    // ---------- Хелперы ----------
     private fun addEsp(id: String, title: String, key: String, unit: String, mode: String) {
         defs.add(SignalDef(id = id, title = title, source = "ESP", espKey = key,
             unit = unit, updateMode = mode))
