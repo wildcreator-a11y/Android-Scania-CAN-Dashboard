@@ -51,7 +51,7 @@ class SignalEditorActivity : Activity() {
         val etStart = Ui.editNumber(this, def.startByte.toString())
         root.addView(etStart)
 
-        addLabel("Length")
+        addLabel("Length (байт)")
         val etLen = Ui.editNumber(this, def.length.toString())
         root.addView(etLen)
 
@@ -78,8 +78,8 @@ class SignalEditorActivity : Activity() {
         val etSelByte = Ui.editNumber(this, def.selectorByte.toString())
         root.addView(etSelByte)
 
-        addLabel("Selector value")
-        val etSelVal = Ui.editNumber(this, def.selectorValue.toString())
+        addLabel("Selector value (hex)")
+        val etSelVal = Ui.edit(this, Integer.toHexString(def.selectorValue))
         root.addView(etSelVal)
 
         addLabel("Bit start (-1 = нет)")
@@ -99,6 +99,17 @@ class SignalEditorActivity : Activity() {
             setSelection(listOf("EVENT", "FAST", "SLOW").indexOf(def.updateMode).coerceAtLeast(0))
         }
         root.addView(spMode)
+
+        addLabel("TLM имя (для отправки в ESP)")
+        val etTlmName = Ui.edit(this, def.tlmName)
+        root.addView(etTlmName)
+
+        val cbSendEsp = CheckBox(this).apply {
+            text = "Отправлять в ESP"
+            isChecked = def.sendToEsp
+            setTextColor(Ui.TEXT)
+        }
+        root.addView(cbSendEsp)
 
         val cbEnabled = CheckBox(this).apply {
             text = "Включён"
@@ -121,11 +132,13 @@ class SignalEditorActivity : Activity() {
                 offset = etOffset.text.toString().toFloatOrNull() ?: 0f,
                 unit = etUnit.text.toString(),
                 selectorByte = etSelByte.text.toString().toIntOrNull() ?: -1,
-                selectorValue = etSelVal.text.toString().toIntOrNull() ?: 0,
+                selectorValue = parseHex(etSelVal.text.toString()),
                 bitStart = etBitStart.text.toString().toIntOrNull() ?: -1,
                 bitLength = etBitLen.text.toString().toIntOrNull() ?: 0,
                 updateMode = spMode.selectedItem.toString(),
-                enabled = cbEnabled.isChecked
+                enabled = cbEnabled.isChecked,
+                tlmName = etTlmName.text.toString().trim(),
+                sendToEsp = cbSendEsp.isChecked
             )
             app.store.upsert(d)
             app.store.save()

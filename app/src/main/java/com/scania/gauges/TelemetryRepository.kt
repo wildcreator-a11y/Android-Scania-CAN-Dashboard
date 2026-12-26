@@ -107,21 +107,18 @@ class TelemetryRepository(private val store: SignalStore) {
         val client = esp ?: return
         val now = System.currentTimeMillis()
         if (now - lastEspTx < intervalMs) return
-        lastEspTx = now
+           lastEspTx = now
 
-        val spd = first("can.speed", "esp.spd")
-        val rpm = first("can.rpm") ?: run {
-            val eng = first("esp.eng")
-            if (eng != null && eng > 0.5f) 650f else 0f
-        }
-        val temp = first("can.ambient", "esp.temp")
-        val odo = first("can.odo", "esp.odo")
-
-        val line = String.format(
-            Locale.US,
-            "TLM:spd=%.2f;rpm=%.0f;temp=%.1f;odo=%.1f",
-            spd ?: 0f, rpm, temp ?: 0f, odo ?: 0f
-        )
-        client.sendLine(line)
+        val parts = mutableListOf<String>()
+        for (def in store.all()) {
+        if (!def.sendToEsp || def.tlmName.isEmpty()) continue
+           val v = values[def.id] ?: continue
+        if (ageMs(def.id) > 5000) continue
+           parts.add("${def.tlmName}=${String.format(Locale.US, "%.2f", v)}")
     }
+
+    if (parts.isEmpty()) return
+    val line = "TLM:" + parts.joinToString(";")
+    client.sendLine(line)
+}
 }

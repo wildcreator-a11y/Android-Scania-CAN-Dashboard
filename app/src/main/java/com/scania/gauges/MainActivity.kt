@@ -1,7 +1,10 @@
 package com.scania.gauges
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -35,7 +38,21 @@ class MainActivity : Activity() {
         override fun run() {
             refreshValues()
             applyAutoBrightness()
+            updateStatus()
             handler.postDelayed(this, 500)
+        }
+    }
+
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> manualConnect()
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> {
+                    val dev = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    if (dev != null) handleDetach(dev)
+                }
+            }
+            updateStatus()
         }
     }
 
@@ -55,15 +72,12 @@ class MainActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
 
-        statusView = Ui.text(this, "USB не подключён", 14f, Ui.TEXT)
+        statusView = Ui.text(this, "", 14f, Ui.TEXT_DIM)
         root.addView(statusView)
 
-        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        btnRow.addView(Ui.accentButton(this, "Подключить") { connectUsb() })
-        btnRow.addView(Ui.button(this, "Настройки") {
+        root.addView(Ui.button(this, "Настройки") {
             startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         })
-        root.addView(btnRow)
 
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
@@ -71,6 +85,10 @@ class MainActivity : Activity() {
         rootView = Ui.scroll(this, settings.backgroundStyle, root)
         setContentView(rootView)
         refreshList()
+        registerUsbReceiver()
+        handleUsbIntent(intent)
+        autoConnect()
+        updateStatus()
         handler.post(refreshRunnable)
     }
 
@@ -78,6 +96,125 @@ class MainActivity : Activity() {
         super.onResume()
         rootView?.background = Ui.background(this, settings.backgroundStyle)
         refreshList()
+        val flags = getSharedPreferences("scania_flags", MODE_PRIVATE)
+        if (flags.getBoolean("reconnect", false)) {
+            flags.edit().putBoolean("reconnect", false).apply()
+            disconnectAll()
+            manualConnect()
+        } else {
+            autoConnect()
+        }
+        updateStatus()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacks(refreshRunnable)
+        try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}
+        disconnectAll()
+    }
+
+    private fun registerUsbReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        registerReceiver(usbReceiver, filter)
+    }
+
+    private fun handleUsbIntent(intent: Intent?) {
+        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            manualConnect()
+        }
+    }
+
+    private fun handleDetach(dev: UsbDevice) {
+        if (dev.vendorId == settings.espVendorId && dev.productId == settings.espProductId) {
+            esp?.close()
+            esp = null
+        }
+        if (dev.vendorId == settings.canVendorId && dev.productId == settings.canProductId) {
+            can?.close()
+            can = null
+        }
+    }
+
+    private fun updateStatus() {
+        val e = if (esp != null) "ESP: OK" else "ESP: —"
+        val c = if (can != null) "CAN: OK" else "CAN: —"
+        statusView.text = "$e   $c"
+        statusView.setTextColor(if (esp != null && can != null) Ui.GREEN else Ui.TEXT_DIM)
+    }
+
+    private fun autoConnect() {
+        val mgr = getSystemService(USB_SERVICE) as UsbManager
+        if (esp == null && settings.espVendorId >= 0) {
+            val dev = mgr.deviceList.values.firstOrNull {
+                it.vendorId == settings.espVendorId && it.productId == settings.espProductId
+            }
+            if (dev != null && mgr.hasPermission(dev)) openEsp(mgr, dev)
+        }
+        if (can == null && settings.canEnabled && settings.canVendorId >= 0) {
+            val dev = mgr.deviceList.values.firstOrNull {
+                it.vendorId == settings.canVendorId && it.productId == settings.canProductId
+            }
+            if (dev != null && mgr.hasPermission(dev)) openCanable(mgr, dev)
+        }
+    }
+
+    private fun manualConnect() {
+        val mgr = getSystemService(USB_SERVICE) as UsbManager
+        if (esp == null && settings.espVendorId >= 0) {
+            val dev = mgr.deviceList.values.firstOrNull {
+                it.vendorId == settings.espVendorId && it.productId == settings.espProductId
+            }
+            if (dev != null) {
+                if (mgr.hasPermission(dev)) openEsp(mgr, dev)
+                else UsbPermissionHelper.request(mgr, dev, this) { granted ->
+                    if (granted) openEsp(mgr, dev); updateStatus()
+                }
+            }
+        }
+        if (can == null && settings.canEnabled && settings.canVendorId >= 0) {
+            val dev = mgr.deviceList.values.firstOrNull {
+                it.vendorId == settings.canVendorId && it.productId == settings.canProductId
+            }
+            if (dev != null) {
+                if (mgr.hasPermission(dev)) openCanable(mgr, dev)
+                else UsbPermissionHelper.request(mgr, dev, this) { granted ->
+                    if (granted) openCanable(mgr, dev); updateStatus()
+                }
+            }
+        }
+    }
+
+    private fun disconnectAll() {
+        esp?.close()
+        esp = null
+        can?.close()
+        can = null
+    }
+
+    private fun openEsp(mgr: UsbManager, dev: UsbDevice) {
+        val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(mgr)
+        val drv = drivers.firstOrNull { it.device == dev } ?: return
+        esp = EspSerialClient()
+        if (esp?.open(mgr, drv) == true) {
+            repo.attachEsp(esp!!)
+        } else {
+            esp = null
+        }
+    }
+
+    private fun openCanable(mgr: UsbManager, dev: UsbDevice) {
+        val client = GsUsbCanClient(mgr, settings.canBrp())
+        client.errorListener = { }
+        can = client
+        if (client.open(dev)) {
+            repo.attachCan(client)
+        } else {
+            can = null
+        }
     }
 
     private fun applyAutoBrightness() {
@@ -102,72 +239,6 @@ class MainActivity : Activity() {
         lastBrightnessApplyMs = now
     }
 
-    private fun connectUsb() {
-        val mgr = getSystemService(USB_SERVICE) as UsbManager
-        val diag = StringBuilder()
-        diag.append("Поиск устройств...\n")
-
-        var espDev: UsbDevice? = null
-        if (settings.espVendorId >= 0) {
-            mgr.deviceList.values.forEach { dev ->
-                if (dev.vendorId == settings.espVendorId && dev.productId == settings.espProductId)
-                    espDev = dev
-            }
-        }
-        if (espDev == null) {
-            diag.append("ESP не выбран в настройках устройств\n")
-        } else {
-            val dev = espDev!!
-            if (!mgr.hasPermission(dev)) {
-                UsbPermissionHelper.request(mgr, dev, this) { granted ->
-                    if (granted) openEsp(mgr, dev)
-                }
-            } else openEsp(mgr, dev)
-        }
-
-        if (settings.canEnabled && settings.canVendorId >= 0) {
-            var canDev: UsbDevice? = null
-            mgr.deviceList.values.forEach { dev ->
-                if (dev.vendorId == settings.canVendorId && dev.productId == settings.canProductId)
-                    canDev = dev
-            }
-            if (canDev == null) {
-                diag.append("CANable не выбран в настройках устройств\n")
-            } else {
-                val dev = canDev!!
-                if (!mgr.hasPermission(dev)) {
-                    UsbPermissionHelper.request(mgr, dev, this) { granted ->
-                        if (granted) openCanable(mgr, dev)
-                    }
-                } else openCanable(mgr, dev)
-            }
-        }
-        statusView.text = diag.toString()
-    }
-
-    private fun openEsp(mgr: UsbManager, dev: UsbDevice) {
-        val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(mgr)
-        val drv = drivers.firstOrNull { it.device == dev }
-        if (drv == null) { statusView.text = "ESP: драйвер не найден"; return }
-        esp = EspSerialClient()
-        if (esp?.open(mgr, drv) == true) {
-            repo.attachEsp(esp!!)
-            statusView.text = "ESP открыт"
-        } else statusView.text = "ESP не открылся"
-    }
-
-    private fun openCanable(mgr: UsbManager, dev: UsbDevice) {
-        val client = GsUsbCanClient(mgr, settings.canBrp())
-        client.errorListener = { }
-        can = client
-        if (client.open(dev)) {
-            repo.attachCan(client)
-            statusView.text = "CANable запущен на ${settings.canBitrateKbps} кбит/с"
-        } else {
-            statusView.text = "CANable не открылся"
-        }
-    }
-
     private fun refreshList() {
         list.removeAllViews()
         valueViews.clear()
@@ -188,12 +259,5 @@ class MainActivity : Activity() {
             tv.text = if (v != null) String.format("%.1f %s", v, def?.unit ?: "") else "—"
         }
         repo.sendOverridesToEsp(settings.espTxIntervalMs)
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        handler.removeCallbacks(refreshRunnable)
-        esp?.close()
-        can?.close()
     }
 }

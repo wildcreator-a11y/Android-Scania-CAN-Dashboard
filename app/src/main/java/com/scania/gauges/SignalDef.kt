@@ -22,11 +22,12 @@ data class SignalDef(
     var bitStart: Int = -1,
     var bitLength: Int = 0,
 
-    // Режим обновления: "EVENT" (только при изменении сырых данных),
-    // "FAST" (не чаще 100 мс), "SLOW" (не чаще 1 с)
     var updateMode: String = "EVENT",
+    var enabled: Boolean = true,
 
-    var enabled: Boolean = true
+    // TLM (отправка в ESP)
+    var tlmName: String = "",
+    var sendToEsp: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -46,6 +47,8 @@ data class SignalDef(
         put("bitLength", bitLength)
         put("updateMode", updateMode)
         put("enabled", enabled)
+        put("tlmName", tlmName)
+        put("sendToEsp", sendToEsp)
     }
 
     companion object {
@@ -66,7 +69,9 @@ data class SignalDef(
             bitStart = o.optInt("bitStart", -1),
             bitLength = o.optInt("bitLength", 0),
             updateMode = o.optString("updateMode", "EVENT"),
-            enabled = o.optBoolean("enabled", true)
+            enabled = o.optBoolean("enabled", true),
+            tlmName = o.optString("tlmName", ""),
+            sendToEsp = o.optBoolean("sendToEsp", false)
         )
     }
 }

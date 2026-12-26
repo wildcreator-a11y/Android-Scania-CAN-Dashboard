@@ -56,7 +56,15 @@ class DeviceSettingsActivity : Activity() {
         }
         root.addView(bitrateSpinner)
 
-        root.addView(Ui.accentButton(this, "Сохранить") {
+        root.addView(Ui.accentButton(this, "Сохранить и подключиться") {
+            settings.canBitrateKbps =
+                bitrateSpinner.selectedItem.toString().toIntOrNull() ?: 250
+            settings.canEnabled = cbCan.isChecked
+            getSharedPreferences("scania_flags", MODE_PRIVATE)
+                .edit().putBoolean("reconnect", true).apply()
+            finish()
+        })
+        root.addView(Ui.button(this, "Сохранить без переподключения") {
             settings.canBitrateKbps =
                 bitrateSpinner.selectedItem.toString().toIntOrNull() ?: 250
             settings.canEnabled = cbCan.isChecked
