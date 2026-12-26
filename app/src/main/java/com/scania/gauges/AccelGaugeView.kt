@@ -10,10 +10,13 @@ class AccelGaugeView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    var latValue: Float? = null   // м/с²  (боковое: + = вправо, - = влево)
-    var longValue: Float? = null  // м/с²  (продольное: + = разгон, - = замедление)
+    var latValue: Float? = null
+    var longValue: Float? = null
     var unit: String = "м/с²"
     var decimals: Int = 2
+
+    private var smoothedLat: Float? = null
+    private var smoothedLong: Float? = null
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -24,6 +27,9 @@ class AccelGaugeView @JvmOverloads constructor(
 
         drawPanel(canvas, w, h)
 
+        smoothedLat = smooth(smoothedLat, latValue, 0.5f)
+        smoothedLong = smooth(smoothedLong, longValue, 0.5f)
+
         val bottomH = h * 0.14f
         val drawH = h - bottomH
         val tCy = drawH / 2f
@@ -33,18 +39,15 @@ class AccelGaugeView @JvmOverloads constructor(
 
         drawTruck(canvas, cx, tCy, tW, tH)
 
-        // Максимальная длина стрелки: одинаковый масштаб по обеим осям,
-        // чтобы не выходить за пределы плитки и не перекрывать грузовик.
         val marginPx = minSide * 0.035f
         val gapPx = minSide * 0.03f
         val maxH = w / 2f - tW / 2f - gapPx - marginPx
         val maxV = drawH / 2f - tH / 2f - gapPx - marginPx
         val maxLen = min(maxH, maxV).coerceAtLeast(8f)
+        val maxVal = 6f
 
-        val maxVal = 6f  // м/с² на всю длину стрелки
-
-        val lv = latValue ?: 0f
-        val lvl = longValue ?: 0f
+        val lv = smoothedLat ?: 0f
+        val lvl = smoothedLong ?: 0f
 
         if (lv > 0.05f) drawArrow(canvas, cx, tCy, "right", lv, tW, gapPx, maxLen, maxVal)
         else if (lv < -0.05f) drawArrow(canvas, cx, tCy, "left", -lv, tW, gapPx, maxLen, maxVal)
@@ -52,15 +55,20 @@ class AccelGaugeView @JvmOverloads constructor(
         if (lvl > 0.05f) drawArrow(canvas, cx, tCy, "down", lvl, tH, gapPx, maxLen, maxVal)
         else if (lvl < -0.05f) drawArrow(canvas, cx, tCy, "up", -lvl, tH, gapPx, maxLen, maxVal)
 
-        // Численное значение одной строкой
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = Ui.GREEN
         textPaint.textSize = bottomH * 0.62f
         textPaint.isFakeBoldText = true
-        val latStr = latValue?.let { String.format("%.${decimals}f", it) } ?: "—"
-        val lngStr = longValue?.let { String.format("%.${decimals}f", it) } ?: "—"
-        val line = "Б: $latStr   П: $lngStr  $unit"
-        canvas.drawText(line, cx, h - bottomH * 0.20f, textPaint)
+        val dec = decimals.coerceIn(0, 3)
+        val latStr = smoothedLat?.let { String.format("%.${dec}f", it) } ?: "—"
+        val lngStr = smoothedLong?.let { String.format("%.${dec}f", it) } ?: "—"
+        canvas.drawText("Б: $latStr   П: $lngStr  $unit", cx, h - bottomH * 0.20f, textPaint)
+    }
+
+    private fun smooth(prev: Float?, cur: Float?, alpha: Float): Float? = when {
+        cur == null -> null
+        prev == null -> cur
+        else -> prev + (cur - prev) * alpha
     }
 
     private fun drawTruck(canvas: Canvas, cx: Float, cy: Float, w: Float, h: Float) {

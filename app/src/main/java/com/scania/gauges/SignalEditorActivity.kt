@@ -60,37 +60,8 @@ class SignalEditorActivity : Activity() {
         }
         root.addView(spMode)
 
-        // --- Дисплей ---
-        root.addView(Ui.text(this, "Отображение", 18f, Ui.TEXT))
-
-        label("Знаков после запятой (0-3)")
-        val etDecimals = Ui.editNumber(this, def.decimals.toString()); root.addView(etDecimals)
-
-        label("Единица отображения (пусто = unit)")
-        val etDispUnit = Ui.edit(this, def.displayUnit); root.addView(etDispUnit)
-
-        label("Множитель преобразования (бар→кПа = 100)")
-        val etDispScale = Ui.editNumber(this, def.displayScale.toString()); root.addView(etDispScale)
-
-        label("Смещение преобразования")
-        val etDispOffset = Ui.editNumber(this, def.displayOffset.toString()); root.addView(etDispOffset)
-
-        label("Тип преобразования")
-        val convTypes = listOf("NONE", "LINEAR", "FUEL_L100KM")
-        val spConv = Spinner(this).apply {
-            adapter = ArrayAdapter(this@SignalEditorActivity,
-                android.R.layout.simple_spinner_item, convTypes)
-            setSelection(convTypes.indexOf(def.conversionType).coerceAtLeast(0))
-        }
-        root.addView(spConv)
-
-        label("Зависимость для FUEL_L100KM (id, напр. can.speed)")
-        val etConvDep = Ui.edit(this, def.conversionDep); root.addView(etConvDep)
-
-        // --- TLM ---
         root.addView(Ui.text(this, "TLM (отправка в ESP)", 18f, Ui.TEXT))
-        label("TLM имя")
-        val etTlmName = Ui.edit(this, def.tlmName); root.addView(etTlmName)
+        label("TLM имя"); val etTlmName = Ui.edit(this, def.tlmName); root.addView(etTlmName)
         val cbSendEsp = CheckBox(this).apply {
             text = "Отправлять в ESP"; isChecked = def.sendToEsp; setTextColor(Ui.TEXT)
         }
@@ -121,13 +92,7 @@ class SignalEditorActivity : Activity() {
                 updateMode = spMode.selectedItem.toString(),
                 enabled = cbEnabled.isChecked,
                 tlmName = etTlmName.text.toString().trim(),
-                sendToEsp = cbSendEsp.isChecked,
-                decimals = (etDecimals.text.toString().toIntOrNull() ?: 1).coerceIn(0, 4),
-                displayUnit = etDispUnit.text.toString(),
-                displayScale = etDispScale.text.toString().toFloatOrNull() ?: 1f,
-                displayOffset = etDispOffset.text.toString().toFloatOrNull() ?: 0f,
-                conversionType = spConv.selectedItem.toString(),
-                conversionDep = etConvDep.text.toString().trim()
+                sendToEsp = cbSendEsp.isChecked
             )
             app.store.upsert(d); app.store.save(); finish()
         })

@@ -26,9 +26,10 @@ class GaugeStore(ctx: Context) {
             xPx = 100, yPx = 60, sizePx = 340,
             minVal = 0f, maxVal = defaultMaxFor(sigId, autoType),
             title = signalDef?.title ?: "Прибор",
-            unit = signalDef?.displayUnitEffective() ?: "",
+            unit = signalDef?.unit ?: "",
             gaugeType = autoType,
-            signalId2 = defaultSecondary(sigId, autoType)
+            signalId2 = defaultSecondary(sigId, autoType),
+            decimals = if (autoType == "lamp") 0 else 1
         )
         gauges.add(cfg); save(); return cfg
     }
@@ -37,8 +38,8 @@ class GaugeStore(ctx: Context) {
         signalId == "can.steer_angle" -> "steer"
         signalId == "can.lat_accel" || signalId == "can.long_accel" -> "accel"
         signalId.startsWith("esp.brk") || signalId.contains("light") ||
-                signalId.startsWith("esp.acc") || signalId.startsWith("esp.ill") ||
-                signalId.startsWith("esp.rev") -> "lamp"
+                signalId == "esp.acc" || signalId == "esp.ill" || signalId == "esp.rev" ||
+                signalId == "esp.ign" || signalId == "esp.eng" -> "lamp"
         else -> "numeric"
     }
 

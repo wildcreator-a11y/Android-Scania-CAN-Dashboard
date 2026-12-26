@@ -26,28 +26,8 @@ data class SignalDef(
     var enabled: Boolean = true,
 
     var tlmName: String = "",
-    var sendToEsp: Boolean = false,
-
-    // --- Дисплей ---
-    var decimals: Int = 1,
-    var displayUnit: String = "",
-    var displayScale: Float = 1f,
-    var displayOffset: Float = 0f,
-    var conversionType: String = "NONE",  // "NONE", "LINEAR", "FUEL_L100KM"
-    var conversionDep: String = ""
+    var sendToEsp: Boolean = false
 ) {
-    fun displayUnitEffective(): String = displayUnit.ifEmpty { unit }
-
-    fun convert(rawValue: Float, deps: Map<String, Float>): Float? {
-        return when (conversionType) {
-            "FUEL_L100KM" -> {
-                val spd = deps[conversionDep] ?: return null
-                if (spd <= 3f || rawValue <= 0f) null else rawValue * 100f / spd
-            }
-            else -> rawValue * displayScale + displayOffset
-        }
-    }
-
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("title", title); put("source", source)
         put("espKey", espKey); put("canId", canId)
@@ -59,10 +39,6 @@ data class SignalDef(
         put("bitStart", bitStart); put("bitLength", bitLength)
         put("updateMode", updateMode); put("enabled", enabled)
         put("tlmName", tlmName); put("sendToEsp", sendToEsp)
-        put("decimals", decimals); put("displayUnit", displayUnit)
-        put("displayScale", displayScale.toDouble())
-        put("displayOffset", displayOffset.toDouble())
-        put("conversionType", conversionType); put("conversionDep", conversionDep)
     }
 
     companion object {
@@ -85,13 +61,7 @@ data class SignalDef(
             updateMode = o.optString("updateMode", "EVENT"),
             enabled = o.optBoolean("enabled", true),
             tlmName = o.optString("tlmName", ""),
-            sendToEsp = o.optBoolean("sendToEsp", false),
-            decimals = o.optInt("decimals", 1),
-            displayUnit = o.optString("displayUnit", ""),
-            displayScale = o.optDouble("displayScale", 1.0).toFloat(),
-            displayOffset = o.optDouble("displayOffset", 0.0).toFloat(),
-            conversionType = o.optString("conversionType", "NONE"),
-            conversionDep = o.optString("conversionDep", "")
+            sendToEsp = o.optBoolean("sendToEsp", false)
         )
     }
 }

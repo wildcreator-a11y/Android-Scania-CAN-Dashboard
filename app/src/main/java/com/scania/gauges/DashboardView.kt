@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 class DashboardView @JvmOverloads constructor(
@@ -20,7 +21,8 @@ class DashboardView @JvmOverloads constructor(
     var onGaugeLongClicked: ((GaugeConfig) -> Unit)? = null
     var onGaugeResized: ((GaugeConfig) -> Unit)? = null
 
-    var displayProvider: ((String) -> Float?)? = null
+    var rawProvider: ((String) -> Float?)? = null
+    var unitProvider: ((String) -> String?)? = null
 
     private var configs: List<GaugeConfig> = emptyList()
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -34,6 +36,7 @@ class DashboardView @JvmOverloads constructor(
     private val density = context.resources.displayMetrics.density
     private val handleSizePx = (22 * density).toInt()
     val gridSizePx: Int = (16 * density).toInt().coerceAtLeast(24)
+    private val minSizePx = (120 * density).toInt()
 
     private var dragGauge: View? = null
     private var dragCfg: GaugeConfig? = null
@@ -53,10 +56,7 @@ class DashboardView @JvmOverloads constructor(
     fun setGauges(list: List<GaugeConfig>) {
         configs = list
         removeAllViews()
-        list.forEach { cfg ->
-            val v = createView(cfg)
-            addView(v)
-        }
+        list.forEach { cfg -> addView(createView(cfg)) }
         requestLayout(); invalidate()
     }
 
@@ -75,23 +75,26 @@ class DashboardView @JvmOverloads constructor(
         if (cfg == null) return
         when (child) {
             is GaugeView -> {
-                child.value = displayProvider?.invoke(cfg.signalId)
+                val raw = rawProvider?.invoke(cfg.signalId)
+                val dep = if (cfg.conversionDep.isNotEmpty()) rawProvider?.invoke(cfg.conversionDep) else null
+                val converted = cfg.convert(raw, dep)
+                val base = unitProvider?.invoke(cfg.signalId) ?: ""
+                val unit = cfg.effectiveUnit(base, dep)
+                child.update(converted, unit, cfg.decimals)
+            }
+            is LampGaugeView -> {
+                child.config = cfg
+                child.value = rawProvider?.invoke(cfg.signalId)
                 child.invalidate()
             }
             is AccelGaugeView -> {
-                // Жёстко: can.lat_accel (+ = вправо), can.long_accel (+ = разгон)
-                child.latValue = displayProvider?.invoke("can.lat_accel")
-                child.longValue = displayProvider?.invoke("can.long_accel")
+                child.latValue = rawProvider?.invoke("can.lat_accel")
+                child.longValue = rawProvider?.invoke("can.long_accel")
                 child.invalidate()
             }
             is SteerGaugeView -> {
-                // Жёстко: can.steer_angle (+ = влево), can.yaw_rate (в °/с через display)
-                child.steerAngleDeg = displayProvider?.invoke("can.steer_angle")
-                child.yawRate = displayProvider?.invoke("can.yaw_rate")
-                child.invalidate()
-            }
-            is LampGaugeView -> {
-                child.value = displayProvider?.invoke(cfg.signalId)
+                child.steerAngleDeg = rawProvider?.invoke("can.steer_angle")
+                child.yawRate = rawProvider?.invoke("can.yaw_rate")
                 child.invalidate()
             }
         }
@@ -101,10 +104,12 @@ class DashboardView @JvmOverloads constructor(
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
+        val maxSide = min(w, h)
         for (i in 0 until childCount) {
             val child = getChildAt(i)
-            val cfg = configs.getOrNull(i)
-            val size = cfg?.sizePx ?: 340
+            val cfg = configs.getOrNull(i) ?: continue
+            val size = cfg.sizePx.coerceIn(minSizePx, maxSide)
+            cfg.sizePx = size
             child.measure(
                 MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
@@ -116,13 +121,15 @@ class DashboardView @JvmOverloads constructor(
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             val cfg = configs.getOrNull(i) ?: continue
-            child.layout(cfg.xPx, cfg.yPx, cfg.xPx + child.measuredWidth, cfg.yPx + child.measuredHeight)
+            val x = cfg.xPx.coerceIn(0, (width - child.measuredWidth).coerceAtLeast(0))
+            val y = cfg.yPx.coerceIn(0, (height - child.measuredHeight).coerceAtLeast(0))
+            cfg.xPx = x; cfg.yPx = y
+            child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
         }
     }
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        // Уголки-ручки для ресайза
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             val cfg = configs.getOrNull(i) ?: continue
@@ -155,7 +162,6 @@ class DashboardView @JvmOverloads constructor(
                 val cfg = configs.getOrNull(idx) ?: return false
                 val child = getChildAt(idx)
 
-                // Проверяем уголок-ручку
                 val handleZone = handleSizePx.toFloat() * 1.6f
                 val right = (cfg.xPx + child.width).toFloat()
                 val bottom = (cfg.yPx + child.height).toFloat()
@@ -164,6 +170,7 @@ class DashboardView @JvmOverloads constructor(
                     resizingCfg = cfg
                     resizeStartSize = cfg.sizePx
                     isResizing = true
+                    downX = event.x; downY = event.y
                     return true
                 }
 
@@ -181,13 +188,11 @@ class DashboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (isResizing && resizingCfg != null) {
-                    val deltaX = event.x - downX
-                    val deltaY = event.y - downY
-                    val delta = maxOf(deltaX, deltaY)
-                    val newSize = (resizeStartSize + delta.toInt()).coerceIn(120, 900)
+                    val delta = maxOf(event.x - downX, event.y - downY)
+                    val maxSide = minOf(width, height)
+                    val newSize = (resizeStartSize + delta.toInt()).coerceIn(minSizePx, maxSide)
                     resizingCfg!!.sizePx = newSize
-                    requestLayout()
-                    invalidate()
+                    requestLayout(); invalidate()
                     return true
                 }
                 val g = dragGauge ?: return false
@@ -199,8 +204,10 @@ class DashboardView @JvmOverloads constructor(
                     invalidate()
                 }
                 if (dragging) {
-                    val newX = (event.x - dragOffsetX).coerceIn(0f, (width - g.measuredWidth).toFloat())
-                    val newY = (event.y - dragOffsetY).coerceIn(0f, (height - g.measuredHeight).toFloat())
+                    val newX = (event.x - dragOffsetX)
+                        .coerceIn(0f, (width - g.measuredWidth).coerceAtLeast(0).toFloat())
+                    val newY = (event.y - dragOffsetY)
+                        .coerceIn(0f, (height - g.measuredHeight).coerceAtLeast(0).toFloat())
                     cfg.xPx = newX.toInt(); cfg.yPx = newY.toInt()
                     g.layout(cfg.xPx, cfg.yPx, cfg.xPx + g.measuredWidth, cfg.yPx + g.measuredHeight)
                     invalidate()
@@ -209,26 +216,28 @@ class DashboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP -> {
                 longPressRunnable?.let { removeCallbacks(it) }
-
                 if (isResizing && resizingCfg != null) {
-                    val snapped = ((resizingCfg!!.sizePx + 5) / 10) * 10
-                    resizingCfg!!.sizePx = snapped.coerceIn(120, 900)
-                    onGaugeResized?.invoke(resizingCfg!!)
-                    isResizing = false
-                    resizingGauge = null
-                    resizingCfg = null
-                    requestLayout()
-                    invalidate()
+                    val cfg = resizingCfg!!
+                    val snapped = ((cfg.sizePx + gridSizePx / 2) / gridSizePx) * gridSizePx
+                    val maxSide = minOf(width, height)
+                    cfg.sizePx = snapped.coerceIn(minSizePx, maxSide)
+                    cfg.xPx = cfg.xPx.coerceIn(0, (width - cfg.sizePx).coerceAtLeast(0))
+                    cfg.yPx = cfg.yPx.coerceIn(0, (height - cfg.sizePx).coerceAtLeast(0))
+                    onGaugeResized?.invoke(cfg)
+                    isResizing = false; resizingGauge = null; resizingCfg = null
+                    requestLayout(); invalidate()
                     return true
                 }
-
                 val g = dragGauge; val cfg = dragCfg
                 if (g != null && cfg != null) {
                     if (dragging) {
                         val snappedX = ((cfg.xPx.toFloat() / gridSizePx).roundToInt() * gridSizePx).coerceAtLeast(0)
                         val snappedY = ((cfg.yPx.toFloat() / gridSizePx).roundToInt() * gridSizePx).coerceAtLeast(0)
-                        cfg.xPx = snappedX; cfg.yPx = snappedY
-                        g.layout(snappedX, snappedY, snappedX + g.measuredWidth, snappedY + g.measuredHeight)
+                        val maxX = (width - g.measuredWidth).coerceAtLeast(0)
+                        val maxY = (height - g.measuredHeight).coerceAtLeast(0)
+                        cfg.xPx = snappedX.coerceAtMost(maxX)
+                        cfg.yPx = snappedY.coerceAtMost(maxY)
+                        g.layout(cfg.xPx, cfg.yPx, cfg.xPx + g.measuredWidth, cfg.yPx + g.measuredHeight)
                         onGaugeMoved?.invoke(cfg)
                     } else onGaugeClicked?.invoke(cfg)
                 }

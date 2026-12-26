@@ -39,6 +39,8 @@ class LampGaugeView @JvmOverloads constructor(
             "main_beam" -> drawHighBeam(canvas, cx, iconCy, iconSize, color)
             "turn_left" -> drawTurnArrow(canvas, cx, iconCy, iconSize, color, left = true)
             "turn_right" -> drawTurnArrow(canvas, cx, iconCy, iconSize, color, left = false)
+            "drl" -> drawDrl(canvas, cx, iconCy, iconSize, color)
+            "reverse" -> drawReverse(canvas, cx, iconCy, iconSize, color)
             else -> drawGeneric(canvas, cx, iconCy, iconSize, color)
         }
 
@@ -52,12 +54,13 @@ class LampGaugeView @JvmOverloads constructor(
     private fun guessIcon(signalId: String): String = when {
         signalId.contains("brk") -> "parking_brake"
         signalId.contains("pos") -> "position_lights"
+        signalId.contains("drl") -> "drl"
         signalId.contains("dipped") -> "headlights"
         signalId.contains("main") -> "main_beam"
+        signalId.contains("reverse") -> "reverse"
         else -> "generic"
     }
 
-    // (P) — стояночный тормоз
     private fun drawParkingBrake(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
         val r = size * 0.32f
         paint.style = Paint.Style.STROKE
@@ -65,7 +68,6 @@ class LampGaugeView @JvmOverloads constructor(
         paint.strokeWidth = size * 0.08f
         c.drawCircle(cx, cy, r, paint)
 
-        // P
         paint.style = Paint.Style.FILL
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = color
@@ -73,7 +75,6 @@ class LampGaugeView @JvmOverloads constructor(
         textPaint.isFakeBoldText = true
         c.drawText("P", cx, cy + size * 0.19f, textPaint)
 
-        // Скобки слева и справа
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.06f
         paint.strokeCap = Paint.Cap.ROUND
@@ -82,16 +83,13 @@ class LampGaugeView @JvmOverloads constructor(
         c.drawArc(RectF(cx - pr, cy - pr, cx + pr, cy + pr), -25f, 70f, false, paint)
     }
 
-    // Габариты: два фонарика + лучи в стороны
     private fun drawPositionLights(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
         val r = size * 0.11f
         val gap = r * 2.6f
-
         paint.style = Paint.Style.FILL
         paint.color = color
         c.drawCircle(cx - gap, cy, r, paint)
         c.drawCircle(cx + gap, cy, r, paint)
-
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.05f
         paint.strokeCap = Paint.Cap.ROUND
@@ -104,7 +102,6 @@ class LampGaugeView @JvmOverloads constructor(
         }
     }
 
-    // Ближний свет: D-образный плафон + лучи вниз-вправо
     private fun drawLowBeam(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
         val r = size * 0.24f
         paint.style = Paint.Style.FILL
@@ -116,7 +113,6 @@ class LampGaugeView @JvmOverloads constructor(
             close()
         }
         c.drawPath(path, paint)
-
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.05f
         paint.strokeCap = Paint.Cap.ROUND
@@ -124,21 +120,16 @@ class LampGaugeView @JvmOverloads constructor(
             val angle = Math.toRadians(15.0 + i * 20.0)
             val cosA = Math.cos(angle).toFloat()
             val sinA = Math.sin(angle).toFloat()
-            val x1 = cx + r * 1.25f * cosA
-            val y1 = cy + r * 1.25f * sinA
-            val x2 = cx + r * 2.10f * cosA
-            val y2 = cy + r * 2.10f * sinA
-            c.drawLine(x1, y1, x2, y2, paint)
+            c.drawLine(cx + r * 1.25f * cosA, cy + r * 1.25f * sinA,
+                       cx + r * 2.10f * cosA, cy + r * 2.10f * sinA, paint)
         }
     }
 
-    // Дальний свет: круг + лучи вправо
     private fun drawHighBeam(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
         val r = size * 0.22f
         paint.style = Paint.Style.FILL
         paint.color = color
         c.drawCircle(cx, cy, r, paint)
-
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.05f
         paint.strokeCap = Paint.Cap.ROUND
@@ -149,7 +140,43 @@ class LampGaugeView @JvmOverloads constructor(
         }
     }
 
-    // Поворотник
+    private fun drawDrl(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        val w = size * 0.18f
+        val h = size * 0.06f
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        c.drawRoundRect(RectF(cx - size * 0.42f, cy - h / 2, cx - size * 0.42f + w, cy + h / 2), 3f, 3f, paint)
+        c.drawRoundRect(RectF(cx + size * 0.42f - w, cy - h / 2, cx + size * 0.42f, cy + h / 2), 3f, 3f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = size * 0.04f
+        paint.strokeCap = Paint.Cap.ROUND
+        for (i in -1..1) {
+            c.drawLine(cx - size * 0.42f + w / 2 + i * size * 0.06f, cy - h / 2 - size * 0.04f,
+                       cx - size * 0.42f + w / 2 + i * size * 0.06f, cy - h / 2 - size * 0.14f, paint)
+            c.drawLine(cx + size * 0.42f - w / 2 + i * size * 0.06f, cy - h / 2 - size * 0.04f,
+                       cx + size * 0.42f - w / 2 + i * size * 0.06f, cy - h / 2 - size * 0.14f, paint)
+        }
+    }
+
+    private fun drawReverse(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        val r = size * 0.14f
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        for (offY in listOf(-r * 1.2f, r * 1.2f)) {
+            val path = Path().apply {
+                moveTo(cx - r * 2f, cy + offY)
+                lineTo(cx - r * 0.4f, cy + offY - r * 0.6f)
+                lineTo(cx - r * 0.4f, cy + offY - r * 0.2f)
+                lineTo(cx + r * 2f, cy + offY - r * 0.2f)
+                lineTo(cx + r * 2f, cy + offY + r * 0.2f)
+                lineTo(cx - r * 0.4f, cy + offY + r * 0.2f)
+                lineTo(cx - r * 0.4f, cy + offY + r * 0.6f)
+                close()
+            }
+            c.drawPath(path, paint)
+        }
+    }
+
     private fun drawTurnArrow(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, left: Boolean) {
         val r = size * 0.36f
         val dir = if (left) -1f else 1f

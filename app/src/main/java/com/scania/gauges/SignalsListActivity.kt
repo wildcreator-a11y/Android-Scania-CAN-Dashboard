@@ -16,22 +16,15 @@ class SignalsListActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private val refreshRunnable = object : Runnable {
-        override fun run() {
-            updateValues()
-            handler.postDelayed(this, 250)
-        }
+        override fun run() { updateValues(); handler.postDelayed(this, 250) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24)
         }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         header.addView(Ui.text(this, "Все сигналы", 20f, Ui.TEXT).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
@@ -39,18 +32,15 @@ class SignalsListActivity : Activity() {
             startActivity(Intent(this@SignalsListActivity, SettingsActivity::class.java))
         })
         root.addView(header)
-
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
-
         setContentView(Ui.scroll(this, app.settings.backgroundStyle, root))
         refreshList()
         handler.post(refreshRunnable)
     }
 
     private fun refreshList() {
-        list.removeAllViews()
-        valueViews.clear()
+        list.removeAllViews(); valueViews.clear()
         app.store.all().filter { it.enabled }.forEach { d ->
             val panel = Ui.panel(this)
             panel.addView(Ui.text(this, d.title, 14f, Ui.TEXT))
@@ -69,13 +59,6 @@ class SignalsListActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        refreshList()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        handler.removeCallbacks(refreshRunnable)
-    }
+    override fun onResume() { super.onResume(); refreshList() }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(refreshRunnable) }
 }
