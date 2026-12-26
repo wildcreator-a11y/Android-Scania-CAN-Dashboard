@@ -5,19 +5,31 @@ import org.json.JSONArray
 import java.io.File
 
 class SignalStore(ctx: Context) {
-    private val file = File(ctx.filesDir, "signals.json")
+    private val appCtx = ctx.applicationContext
+    private val file = File(appCtx.filesDir, "signals.json")
     private val defs = mutableListOf<SignalDef>()
 
     var version: Long = 0
         private set
 
+    companion object {
+        const val DEFAULTS_REV = 2
+    }
+
     init {
         if (!load()) {
             createDefaults()
             save()
+            markDefaultsRev()
         } else {
             autoMigrate()
         }
+    }
+
+    private fun prefs() = appCtx.getSharedPreferences("scania_signals", Context.MODE_PRIVATE)
+
+    private fun markDefaultsRev() {
+        prefs().edit().putInt("defaults_rev", DEFAULTS_REV).apply()
     }
 
     fun all(): List<SignalDef> = defs
@@ -47,6 +59,7 @@ class SignalStore(ctx: Context) {
         defs.clear()
         createDefaults()
         save()
+        markDefaultsRev()
     }
 
     fun save() {
@@ -73,21 +86,39 @@ class SignalStore(ctx: Context) {
     }
 
     private fun autoMigrate() {
-        val defaults = mapOf(
+        var changed = false
+
+        val tlmDefaults = mapOf(
             "can.speed" to "spd",
             "can.rpm" to "rpm",
             "can.ambient" to "temp",
             "can.odo" to "odo",
             "can.fuel_level" to "fuel"
         )
-        var changed = false
         defs.forEach { d ->
-            if (d.tlmName.isEmpty() && defaults.containsKey(d.id)) {
-                d.tlmName = defaults[d.id]!!
+            val t = tlmDefaults[d.id]
+            if (t != null && d.tlmName.isEmpty()) {
+                d.tlmName = t
                 d.sendToEsp = true
                 changed = true
             }
         }
+
+        val rev = prefs().getInt("defaults_rev", 1)
+        if (rev < DEFAULTS_REV) {
+            val backup = defs.toList()
+            val backupById = backup.associateBy { it.id }
+            defs.clear()
+            createDefaults()
+            val defaults = defs.toList()
+            val defaultIds = defaults.map { it.id }.toSet()
+            defs.clear()
+            for (d in defaults) defs.add(backupById[d.id] ?: d)
+            for (c in backup) if (c.id !in defaultIds) defs.add(c)
+            prefs().edit().putInt("defaults_rev", DEFAULTS_REV).apply()
+            changed = true
+        }
+
         if (changed) save()
     }
 
@@ -142,8 +173,11 @@ class SignalStore(ctx: Context) {
     }
 
     private fun addPneumatics() {
+        // 18FEAE30: байты 2 и 3 — контуры 1 и 2; байт 0 — контур 3 (ручник); байт 1 — не подтв.
         addCan("can.air_c1", "Воздух контур 1", 0x18FEAE30, 2, 1, true, 0.08f, 0f, "бар", "FAST", "air1", false)
         addCan("can.air_c2", "Воздух контур 2", 0x18FEAE30, 3, 1, true, 0.08f, 0f, "бар", "FAST", "air2", false)
+        addCan("can.air_c3", "Воздух контур 3 (ручник)", 0x18FEAE30, 0, 1, true, 0.08f, 0f, "бар", "FAST", "air3", false)
+        addCan("can.air_c4", "Воздух контур 4 (не подтв.)", 0x18FEAE30, 1, 1, true, 0.08f, 0f, "бар", "SLOW", "air4", false, enabled = false)
         addCan("can.brake_pedal", "Педаль тормоза EBC1", 0x18F0010B, 1, 1, true, 0.4f, 0f, "%", "FAST", "brake", false)
     }
 
