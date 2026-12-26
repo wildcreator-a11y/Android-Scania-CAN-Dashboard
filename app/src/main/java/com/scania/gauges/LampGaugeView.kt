@@ -17,35 +17,36 @@ class LampGaugeView @JvmOverloads constructor(
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val onColor = 0xFF00E676.toInt()
-    private val offColor = 0xFF404040.toInt()
+    private val offColor = 0xFF4A4A4A.toInt()
 
     override fun onDraw(canvas: Canvas) {
         val cfg = config ?: return
         val w = width.toFloat(); val h = height.toFloat()
-        val cx = w / 2f; val cy = h / 2f
+        val cx = w / 2f
+
+        drawPanel(canvas, w, h)
 
         val isOn = (value ?: 0f) > cfg.lampOnThreshold
         val color = if (isOn) onColor else offColor
 
         val iconSize = min(w, h) * 0.55f
-        val iconCy = cy - h * 0.06f
+        val iconCy = h * 0.44f
 
         when (cfg.lampIcon.ifEmpty { guessIcon(cfg.signalId) }) {
             "parking_brake" -> drawParkingBrake(canvas, cx, iconCy, iconSize, color)
             "position_lights" -> drawPositionLights(canvas, cx, iconCy, iconSize, color)
-            "headlights" -> drawHeadlights(canvas, cx, iconCy, iconSize, color, dipped = true)
-            "main_beam" -> drawHeadlights(canvas, cx, iconCy, iconSize, color, dipped = false)
-            "turn_left" -> drawArrow(canvas, cx, iconCy, iconSize, color, left = true)
-            "turn_right" -> drawArrow(canvas, cx, iconCy, iconSize, color, left = false)
+            "headlights" -> drawLowBeam(canvas, cx, iconCy, iconSize, color)
+            "main_beam" -> drawHighBeam(canvas, cx, iconCy, iconSize, color)
+            "turn_left" -> drawTurnArrow(canvas, cx, iconCy, iconSize, color, left = true)
+            "turn_right" -> drawTurnArrow(canvas, cx, iconCy, iconSize, color, left = false)
             else -> drawGeneric(canvas, cx, iconCy, iconSize, color)
         }
 
-        // Подпись
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = if (isOn) onColor else Ui.TEXT_DIM
-        textPaint.textSize = h * 0.13f
+        textPaint.textSize = h * 0.11f
         textPaint.isFakeBoldText = isOn
-        canvas.drawText(cfg.title.ifEmpty { "—" }, cx, h - h * 0.04f, textPaint)
+        canvas.drawText(cfg.title.ifEmpty { "—" }, cx, h - h * 0.06f, textPaint)
     }
 
     private fun guessIcon(signalId: String): String = when {
@@ -56,94 +57,131 @@ class LampGaugeView @JvmOverloads constructor(
         else -> "generic"
     }
 
+    // (P) — стояночный тормоз
     private fun drawParkingBrake(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
-        val r = size / 2f
+        val r = size * 0.32f
         paint.style = Paint.Style.STROKE
         paint.color = color
-        paint.strokeWidth = size * 0.10f
+        paint.strokeWidth = size * 0.08f
         c.drawCircle(cx, cy, r, paint)
-        // "P"
+
+        // P
         paint.style = Paint.Style.FILL
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.color = color
-        textPaint.textSize = size * 0.55f
+        textPaint.textSize = size * 0.50f
         textPaint.isFakeBoldText = true
-        c.drawText("P", cx, cy + size * 0.20f, textPaint)
-        // Скобки по бокам
+        c.drawText("P", cx, cy + size * 0.19f, textPaint)
+
+        // Скобки слева и справа
         paint.style = Paint.Style.STROKE
-        paint.color = color
         paint.strokeWidth = size * 0.06f
-        c.drawLine(cx - r - size * 0.06f, cy - r * 0.55f,
-                    cx - r - size * 0.06f, cy + r * 0.55f, paint)
-        c.drawLine(cx + r + size * 0.06f, cy - r * 0.55f,
-                    cx + r + size * 0.06f, cy + r * 0.55f, paint)
+        paint.strokeCap = Paint.Cap.ROUND
+        val pr = r * 1.30f
+        c.drawArc(RectF(cx - pr, cy - pr, cx + pr, cy + pr), 135f, 70f, false, paint)
+        c.drawArc(RectF(cx - pr, cy - pr, cx + pr, cy + pr), -25f, 70f, false, paint)
     }
 
+    // Габариты: два фонарика + лучи в стороны
     private fun drawPositionLights(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
-        val r = size * 0.22f
+        val r = size * 0.11f
+        val gap = r * 2.6f
+
         paint.style = Paint.Style.FILL
         paint.color = color
-        c.drawCircle(cx - r * 1.6f, cy, r * 0.6f, paint)
-        c.drawCircle(cx + r * 1.6f, cy, r * 0.6f, paint)
-        // Лучи в стороны
+        c.drawCircle(cx - gap, cy, r, paint)
+        c.drawCircle(cx + gap, cy, r, paint)
+
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.05f
-        for (dx in listOf(-1f, 1f)) {
-            for (i in 0..2) {
-                val angle = Math.toRadians((if (dx < 0) 180.0 else 0.0) + (i - 1) * 25.0)
-                val x1 = cx + dx * r * 2.4f
-                val y1 = cy + Math.sin(angle).toFloat() * r * 0.3f
-                val x2 = cx + dx * r * 3.4f
-                val y2 = cy + Math.sin(angle).toFloat() * r * 0.9f
-                c.drawLine(x1, y1, x2, y2, paint)
-            }
+        paint.strokeCap = Paint.Cap.ROUND
+        for (i in -1..1) {
+            val yOff = i * r * 1.6f
+            c.drawLine(cx - gap - r - size * 0.04f, cy + yOff,
+                       cx - gap - r - size * 0.18f, cy + yOff, paint)
+            c.drawLine(cx + gap + r + size * 0.04f, cy + yOff,
+                       cx + gap + r + size * 0.18f, cy + yOff, paint)
         }
     }
 
-    private fun drawHeadlights(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, dipped: Boolean) {
-        val r = size * 0.25f
+    // Ближний свет: D-образный плафон + лучи вниз-вправо
+    private fun drawLowBeam(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        val r = size * 0.24f
         paint.style = Paint.Style.FILL
         paint.color = color
-        if (dipped) {
-            // Полукруг
-            c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), 180f, 180f, true, paint)
-        } else {
-            c.drawCircle(cx, cy, r, paint)
+        val path = Path().apply {
+            moveTo(cx - r, cy - r)
+            lineTo(cx - r, cy + r)
+            arcTo(RectF(cx - r, cy - r, cx + r, cy + r), 90f, -180f, false)
+            close()
         }
-        // Лучи
+        c.drawPath(path, paint)
+
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = size * 0.05f
+        paint.strokeCap = Paint.Cap.ROUND
         for (i in 0..2) {
-            val angle = Math.toRadians(20.0 + i * 25.0)
-            val x1 = cx + (r * 1.2f * kotlin.math.cos(angle)).toFloat()
-            val y1 = cy + (r * 1.2f * kotlin.math.sin(angle)).toFloat()
-            val x2 = cx + (r * 2.0f * kotlin.math.cos(angle)).toFloat()
-            val y2 = cy + (r * 2.0f * kotlin.math.sin(angle)).toFloat()
+            val angle = Math.toRadians(15.0 + i * 20.0)
+            val cosA = Math.cos(angle).toFloat()
+            val sinA = Math.sin(angle).toFloat()
+            val x1 = cx + r * 1.25f * cosA
+            val y1 = cy + r * 1.25f * sinA
+            val x2 = cx + r * 2.10f * cosA
+            val y2 = cy + r * 2.10f * sinA
             c.drawLine(x1, y1, x2, y2, paint)
         }
     }
 
-    private fun drawArrow(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, left: Boolean) {
-        val r = size * 0.4f
+    // Дальний свет: круг + лучи вправо
+    private fun drawHighBeam(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        val r = size * 0.22f
         paint.style = Paint.Style.FILL
         paint.color = color
-        val path = Path()
+        c.drawCircle(cx, cy, r, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = size * 0.05f
+        paint.strokeCap = Paint.Cap.ROUND
+        for (i in -1..1) {
+            val yOff = i * r * 1.4f
+            c.drawLine(cx + r + size * 0.04f, cy + yOff,
+                       cx + r + size * 0.22f, cy + yOff, paint)
+        }
+    }
+
+    // Поворотник
+    private fun drawTurnArrow(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, left: Boolean) {
+        val r = size * 0.36f
         val dir = if (left) -1f else 1f
-        path.moveTo(cx + dir * r, cy)
-        path.lineTo(cx - dir * r * 0.2f, cy - r * 0.6f)
-        path.lineTo(cx - dir * r * 0.2f, cy - r * 0.2f)
-        path.lineTo(cx - dir * r, cy - r * 0.2f)
-        path.lineTo(cx - dir * r, cy + r * 0.2f)
-        path.lineTo(cx - dir * r * 0.2f, cy + r * 0.2f)
-        path.lineTo(cx - dir * r * 0.2f, cy + r * 0.6f)
-        path.close()
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        val path = Path().apply {
+            moveTo(cx + dir * r, cy)
+            lineTo(cx - dir * r * 0.25f, cy - r * 0.70f)
+            lineTo(cx - dir * r * 0.25f, cy - r * 0.25f)
+            lineTo(cx - dir * r, cy - r * 0.25f)
+            lineTo(cx - dir * r, cy + r * 0.25f)
+            lineTo(cx - dir * r * 0.25f, cy + r * 0.25f)
+            lineTo(cx - dir * r * 0.25f, cy + r * 0.70f)
+            close()
+        }
         c.drawPath(path, paint)
     }
 
     private fun drawGeneric(c: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
-        val r = size * 0.4f
+        val r = size * 0.34f
         paint.style = Paint.Style.FILL
         paint.color = color
         c.drawCircle(cx, cy, r, paint)
+    }
+
+    private fun drawPanel(canvas: Canvas, w: Float, h: Float) {
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFF141414.toInt()
+        canvas.drawRoundRect(0f, 0f, w, h, 16f, 16f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.color = 0xFF2A2A2A.toInt()
+        paint.strokeWidth = 2f
+        canvas.drawRoundRect(0f, 0f, w, h, 16f, 16f, paint)
     }
 }

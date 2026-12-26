@@ -3,8 +3,10 @@ package com.scania.gauges
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.util.AttributeSet
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -16,6 +18,7 @@ class DashboardView @JvmOverloads constructor(
     var onGaugeMoved: ((GaugeConfig) -> Unit)? = null
     var onGaugeClicked: ((GaugeConfig) -> Unit)? = null
     var onGaugeLongClicked: ((GaugeConfig) -> Unit)? = null
+    var onGaugeResized: ((GaugeConfig) -> Unit)? = null
 
     var displayProvider: ((String) -> Float?)? = null
 
@@ -23,8 +26,16 @@ class DashboardView @JvmOverloads constructor(
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x40FFFFFF; strokeWidth = 2f; style = Paint.Style.STROKE
     }
-    var gridSizePx: Int = 40
-    private var dragGauge: android.view.View? = null
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x66FFFFFF; style = Paint.Style.FILL
+    }
+    private val handlePath = Path()
+
+    private val density = context.resources.displayMetrics.density
+    private val handleSizePx = (22 * density).toInt()
+    val gridSizePx: Int = (16 * density).toInt().coerceAtLeast(24)
+
+    private var dragGauge: View? = null
     private var dragCfg: GaugeConfig? = null
     private var dragOffsetX = 0f
     private var dragOffsetY = 0f
@@ -33,6 +44,11 @@ class DashboardView @JvmOverloads constructor(
     private var dragging = false
     private var showGrid = false
     private var longPressRunnable: Runnable? = null
+
+    private var resizingGauge: View? = null
+    private var resizingCfg: GaugeConfig? = null
+    private var resizeStartSize = 0
+    private var isResizing = false
 
     fun setGauges(list: List<GaugeConfig>) {
         configs = list
@@ -44,20 +60,18 @@ class DashboardView @JvmOverloads constructor(
         requestLayout(); invalidate()
     }
 
-    private fun createView(cfg: GaugeConfig): android.view.View {
-        return when (cfg.gaugeType) {
-            "accel" -> AccelGaugeView(context).apply { config = cfg }
-            "steer" -> SteerGaugeView(context).apply { config = cfg }
-            "lamp" -> LampGaugeView(context).apply { config = cfg }
-            else -> GaugeView(context).apply { config = cfg }
-        }
+    private fun createView(cfg: GaugeConfig): View = when (cfg.gaugeType) {
+        "accel" -> AccelGaugeView(context)
+        "steer" -> SteerGaugeView(context)
+        "lamp" -> LampGaugeView(context).apply { config = cfg }
+        else -> GaugeView(context).apply { config = cfg }
     }
 
     fun refreshAll() {
         for (i in 0 until childCount) updateChild(getChildAt(i), configs.getOrNull(i))
     }
 
-    private fun updateChild(child: android.view.View, cfg: GaugeConfig?) {
+    private fun updateChild(child: View, cfg: GaugeConfig?) {
         if (cfg == null) return
         when (child) {
             is GaugeView -> {
@@ -65,13 +79,15 @@ class DashboardView @JvmOverloads constructor(
                 child.invalidate()
             }
             is AccelGaugeView -> {
-                child.latValue = displayProvider?.invoke(cfg.signalId)
-                child.longValue = displayProvider?.invoke(cfg.signalId2)
+                // Жёстко: can.lat_accel (+ = вправо), can.long_accel (+ = разгон)
+                child.latValue = displayProvider?.invoke("can.lat_accel")
+                child.longValue = displayProvider?.invoke("can.long_accel")
                 child.invalidate()
             }
             is SteerGaugeView -> {
-                child.steerAngleDeg = displayProvider?.invoke(cfg.signalId)
-                child.yawRate = displayProvider?.invoke(cfg.signalId2)
+                // Жёстко: can.steer_angle (+ = влево), can.yaw_rate (в °/с через display)
+                child.steerAngleDeg = displayProvider?.invoke("can.steer_angle")
+                child.yawRate = displayProvider?.invoke("can.yaw_rate")
                 child.invalidate()
             }
             is LampGaugeView -> {
@@ -106,6 +122,20 @@ class DashboardView @JvmOverloads constructor(
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
+        // Уголки-ручки для ресайза
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val cfg = configs.getOrNull(i) ?: continue
+            val rx = (cfg.xPx + child.width).toFloat()
+            val ry = (cfg.yPx + child.height).toFloat()
+            val hs = handleSizePx.toFloat()
+            handlePath.reset()
+            handlePath.moveTo(rx - hs, ry)
+            handlePath.lineTo(rx, ry)
+            handlePath.lineTo(rx, ry - hs)
+            handlePath.close()
+            canvas.drawPath(handlePath, handlePaint)
+        }
         if (showGrid) {
             val w = width.toFloat(); val h = height.toFloat()
             var x = 0f
@@ -122,9 +152,23 @@ class DashboardView @JvmOverloads constructor(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val idx = findGaugeIndexAt(event.x, event.y) ?: return false
-                dragGauge = getChildAt(idx)
-                dragCfg = configs.getOrNull(idx)
-                val cfg = dragCfg ?: return false
+                val cfg = configs.getOrNull(idx) ?: return false
+                val child = getChildAt(idx)
+
+                // Проверяем уголок-ручку
+                val handleZone = handleSizePx.toFloat() * 1.6f
+                val right = (cfg.xPx + child.width).toFloat()
+                val bottom = (cfg.yPx + child.height).toFloat()
+                if (event.x >= right - handleZone && event.y >= bottom - handleZone) {
+                    resizingGauge = child
+                    resizingCfg = cfg
+                    resizeStartSize = cfg.sizePx
+                    isResizing = true
+                    return true
+                }
+
+                dragGauge = child
+                dragCfg = cfg
                 dragOffsetX = event.x - cfg.xPx
                 dragOffsetY = event.y - cfg.yPx
                 downX = event.x; downY = event.y
@@ -136,6 +180,16 @@ class DashboardView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (isResizing && resizingCfg != null) {
+                    val deltaX = event.x - downX
+                    val deltaY = event.y - downY
+                    val delta = maxOf(deltaX, deltaY)
+                    val newSize = (resizeStartSize + delta.toInt()).coerceIn(120, 900)
+                    resizingCfg!!.sizePx = newSize
+                    requestLayout()
+                    invalidate()
+                    return true
+                }
                 val g = dragGauge ?: return false
                 val cfg = dragCfg ?: return false
                 val dx = event.x - downX; val dy = event.y - downY
@@ -155,6 +209,19 @@ class DashboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP -> {
                 longPressRunnable?.let { removeCallbacks(it) }
+
+                if (isResizing && resizingCfg != null) {
+                    val snapped = ((resizingCfg!!.sizePx + 5) / 10) * 10
+                    resizingCfg!!.sizePx = snapped.coerceIn(120, 900)
+                    onGaugeResized?.invoke(resizingCfg!!)
+                    isResizing = false
+                    resizingGauge = null
+                    resizingCfg = null
+                    requestLayout()
+                    invalidate()
+                    return true
+                }
+
                 val g = dragGauge; val cfg = dragCfg
                 if (g != null && cfg != null) {
                     if (dragging) {
@@ -170,7 +237,10 @@ class DashboardView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 longPressRunnable?.let { removeCallbacks(it) }
-                dragging = false; showGrid = false; dragGauge = null; dragCfg = null; invalidate()
+                dragging = false; showGrid = false
+                dragGauge = null; dragCfg = null
+                isResizing = false; resizingGauge = null; resizingCfg = null
+                invalidate()
                 return true
             }
         }
