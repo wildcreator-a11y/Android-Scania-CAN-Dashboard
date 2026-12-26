@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 class RawDataActivity : Activity() {
     private val app: App get() = application as App
@@ -17,8 +18,6 @@ class RawDataActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var diagText: TextView
     private val handler = Handler(Looper.getMainLooper())
-    private val REQ_SAVE_DBC = 1001
-    private val REQ_LOAD_DBC = 1002
 
     private val runnable = object : Runnable {
         override fun run() {
@@ -42,6 +41,9 @@ class RawDataActivity : Activity() {
         fileRow.addView(Ui.accentButton(this, "Загрузить DBC") { loadDbc() })
         root.addView(fileRow)
 
+        val dbcPath = Ui.text(this, "Файл: ${dbcFile().absolutePath}", 11f, Ui.TEXT_DIM)
+        root.addView(dbcPath)
+
         root.addView(Ui.button(this, "Показать USB-устройства") { dumpUsb() })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
@@ -58,55 +60,44 @@ class RawDataActivity : Activity() {
         handler.post(runnable)
     }
 
+    private fun dbcFile(): File {
+        val dir = getExternalFilesDir(null) ?: filesDir
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "scania_gauges.dbc")
+    }
+
     private fun saveDbc() {
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-            putExtra(Intent.EXTRA_TITLE, "scania_gauges.dbc")
+        try {
+            val file = dbcFile()
+            val content = DbcCodec.encode(app.store.all())
+            file.writeText(content, Charsets.UTF_8)
+            Toast.makeText(this,
+                "Сохранено: ${file.absolutePath}\n(${content.length} байт)",
+                Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Ошибка: ${e.message}", Toast.LENGTH_LONG).show()
         }
-        startActivityForResult(intent, REQ_SAVE_DBC)
     }
 
     private fun loadDbc() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        startActivityForResult(intent, REQ_LOAD_DBC)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        when (requestCode) {
-            REQ_SAVE_DBC -> {
-                try {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(DbcCodec.encode(app.store.all()).toByteArray(Charsets.UTF_8))
-                    }
-                    Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Ошибка: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+        try {
+            val file = dbcFile()
+            if (!file.exists()) {
+                Toast.makeText(this,
+                    "Файл не найден:\n${file.absolutePath}",
+                    Toast.LENGTH_LONG).show()
+                return
             }
-            REQ_LOAD_DBC -> {
-                try {
-                    val text = contentResolver.openInputStream(uri)
-                        ?.bufferedReader(Charsets.UTF_8)?.readText() ?: return
-                    val defs = DbcCodec.decode(text)
-                    if (defs.isNullOrEmpty()) {
-                        Toast.makeText(this, "Файл не содержит сигналов", Toast.LENGTH_LONG).show()
-                        return
-                    }
-                    app.store.replaceAll(defs)
-                    refreshList()
-                    Toast.makeText(this, "Загружено ${defs.size} сигналов", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Ошибка: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+            val defs = DbcCodec.decode(file.readText(Charsets.UTF_8))
+            if (defs.isNullOrEmpty()) {
+                Toast.makeText(this, "Файл не содержит сигналов", Toast.LENGTH_LONG).show()
+                return
             }
+            app.store.replaceAll(defs)
+            refreshList()
+            Toast.makeText(this, "Загружено ${defs.size} сигналов", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Ошибка: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 

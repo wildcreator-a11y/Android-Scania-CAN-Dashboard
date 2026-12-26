@@ -8,6 +8,9 @@ class SignalStore(ctx: Context) {
     private val file = File(ctx.filesDir, "signals.json")
     private val defs = mutableListOf<SignalDef>()
 
+    var version: Long = 0
+        private set
+
     init {
         if (!load()) {
             createDefaults()
@@ -52,6 +55,7 @@ class SignalStore(ctx: Context) {
             defs.forEach { arr.put(it.toJson()) }
             file.writeText(arr.toString(2))
         } catch (_: Exception) {}
+        version++
     }
 
     private fun load(): Boolean {

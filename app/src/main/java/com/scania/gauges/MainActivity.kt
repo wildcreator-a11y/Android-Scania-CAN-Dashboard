@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private var lastAppliedBrightness = -1
     private var lastIllPercent = -1
     private var lastBrightnessApplyMs = 0L
+    private var lastListVersion = -1L
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
@@ -46,7 +47,10 @@ class MainActivity : Activity() {
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> manualConnect()
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
+                    val dev = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+                    if (dev != null) handleAttach(dev)
+                }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
                     val dev = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
                     if (dev != null) handleDetach(dev)
@@ -86,25 +90,39 @@ class MainActivity : Activity() {
         setContentView(rootView)
         refreshList()
         registerUsbReceiver()
-        handleUsbIntent(intent)
-        autoConnect()
-        updateStatus()
-        handler.post(refreshRunnable)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            val dev = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
+            if (dev != null) handleAttach(dev)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         rootView?.background = Ui.background(this, settings.backgroundStyle)
-        refreshList()
+        refreshListIfChanged()
+
         val flags = getSharedPreferences("scania_flags", MODE_PRIVATE)
         if (flags.getBoolean("reconnect", false)) {
             flags.edit().putBoolean("reconnect", false).apply()
             disconnectAll()
             manualConnect()
-        } else {
+        } else if (esp == null || (can == null && settings.canEnabled)) {
             autoConnect()
         }
         updateStatus()
+
+        handler.removeCallbacks(refreshRunnable)
+        handler.post(refreshRunnable)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(refreshRunnable)
     }
 
     override fun onDestroy() {
@@ -122,10 +140,16 @@ class MainActivity : Activity() {
         registerReceiver(usbReceiver, filter)
     }
 
-    private fun handleUsbIntent(intent: Intent?) {
-        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
-            manualConnect()
+    private fun handleAttach(dev: UsbDevice) {
+        if (dev.vendorId == settings.espVendorId && dev.productId == settings.espProductId) {
+            esp?.close()
+            esp = null
         }
+        if (dev.vendorId == settings.canVendorId && dev.productId == settings.canProductId) {
+            can?.close()
+            can = null
+        }
+        manualConnect()
     }
 
     private fun handleDetach(dev: UsbDevice) {
@@ -147,15 +171,21 @@ class MainActivity : Activity() {
     }
 
     private fun autoConnect() {
+        val needEsp = esp == null && settings.espVendorId >= 0
+        val needCan = can == null && settings.canEnabled && settings.canVendorId >= 0
+        if (!needEsp && !needCan) return
+
         val mgr = getSystemService(USB_SERVICE) as UsbManager
-        if (esp == null && settings.espVendorId >= 0) {
-            val dev = mgr.deviceList.values.firstOrNull {
+        val devices = mgr.deviceList.values.toList()
+
+        if (needEsp) {
+            val dev = devices.firstOrNull {
                 it.vendorId == settings.espVendorId && it.productId == settings.espProductId
             }
             if (dev != null && mgr.hasPermission(dev)) openEsp(mgr, dev)
         }
-        if (can == null && settings.canEnabled && settings.canVendorId >= 0) {
-            val dev = mgr.deviceList.values.firstOrNull {
+        if (needCan) {
+            val dev = devices.firstOrNull {
                 it.vendorId == settings.canVendorId && it.productId == settings.canProductId
             }
             if (dev != null && mgr.hasPermission(dev)) openCanable(mgr, dev)
@@ -171,7 +201,8 @@ class MainActivity : Activity() {
             if (dev != null) {
                 if (mgr.hasPermission(dev)) openEsp(mgr, dev)
                 else UsbPermissionHelper.request(mgr, dev, this) { granted ->
-                    if (granted) openEsp(mgr, dev); updateStatus()
+                    if (granted) openEsp(mgr, dev)
+                    updateStatus()
                 }
             }
         }
@@ -182,7 +213,8 @@ class MainActivity : Activity() {
             if (dev != null) {
                 if (mgr.hasPermission(dev)) openCanable(mgr, dev)
                 else UsbPermissionHelper.request(mgr, dev, this) { granted ->
-                    if (granted) openCanable(mgr, dev); updateStatus()
+                    if (granted) openCanable(mgr, dev)
+                    updateStatus()
                 }
             }
         }
@@ -237,6 +269,13 @@ class MainActivity : Activity() {
         lastAppliedBrightness = target
         lastIllPercent = p
         lastBrightnessApplyMs = now
+    }
+
+    private fun refreshListIfChanged() {
+        val v = store.version
+        if (v == lastListVersion) return
+        lastListVersion = v
+        refreshList()
     }
 
     private fun refreshList() {

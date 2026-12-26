@@ -100,38 +100,42 @@ class GsUsbCanClient(
     private fun control(request: Int, data: ByteArray): Int =
         connection?.controlTransfer(0x41, request, 0, intfId, data, data.size, 500) ?: -1
 
-    private fun readLoop() {
-        val buf = ByteArray(20)
-        val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
-        var firstFrame = true
-        while (running) {
-            try {
-                val n = connection?.bulkTransfer(epIn, buf, 20, 1000) ?: -1
-                if (n < 0) {
-                    errorListener?.invoke("bulkTransfer=$n")
-                    Thread.sleep(100)
-                    continue
-                }
-                if (n != 20) continue
-                if (firstFrame) {
-                    errorListener?.invoke("первый кадр CAN получен")
-                    firstFrame = false
-                }
-                bb.rewind()
-                bb.int
-                val canIdRaw = bb.int
-                val dlc = bb.get().toInt() and 0xFF
-                bb.get(); bb.get(); bb.get()
-                val data = ByteArray(8); bb.get(data)
-                val id = canIdRaw and 0x1FFFFFFF
-                frameListener?.invoke(CanFrame(id, data, if (dlc > 8) 8 else dlc))
-            } catch (e: Exception) {
-                if (!running) break
-                errorListener?.invoke("readLoop: ${e.message}")
+private fun readLoop() {
+    val buf = ByteArray(20)
+    val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+    var firstFrame = true
+    var errCount = 0
+    while (running) {
+        try {
+            val n = connection?.bulkTransfer(epIn, buf, 20, 1000) ?: -1
+            if (n < 0) {
+                errCount++
+                if (errCount > 20) break
+                try { Thread.sleep(50) } catch (_: InterruptedException) {}
+                continue
             }
+            if (n != 20) continue
+            errCount = 0
+            if (firstFrame) {
+                errorListener?.invoke("первый кадр CAN получен")
+                firstFrame = false
+            }
+            bb.rewind()
+            bb.int
+            val canIdRaw = bb.int
+            val dlc = bb.get().toInt() and 0xFF
+            bb.get(); bb.get(); bb.get()
+            val data = ByteArray(8); bb.get(data)
+            val id = canIdRaw and 0x1FFFFFFF
+            frameListener?.invoke(CanFrame(id, data, if (dlc > 8) 8 else dlc))
+        } catch (e: Exception) {
+            if (!running) break
+            errCount++
+            if (errCount > 20) break
+            try { Thread.sleep(50) } catch (_: InterruptedException) {}
         }
     }
-
+}
     fun close() {
         running = false
         try { connection?.close() } catch (_: Exception) {}
