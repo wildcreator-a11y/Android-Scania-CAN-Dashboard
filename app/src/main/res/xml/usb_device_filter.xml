@@ -7,6 +7,6 @@
     <usb-device vendor-id="4292" product-id="60000" />
     <!-- FTDI FT232 (0403) -->
     <usb-device vendor-id="1027" product-id="24577" />
-    <!-- CANable / candleLight (1D50) -->
+    <!-- CANable / candleLight (1D50:606F) -->
     <usb-device vendor-id="7504" product-id="24687" />
 </resources>
