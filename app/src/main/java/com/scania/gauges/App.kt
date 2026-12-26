@@ -8,6 +8,10 @@ class App : Application() {
     lateinit var settings: AppSettings
     lateinit var textStore: TextInfoStore
     lateinit var brightness: BrightnessController
+    lateinit var gaugeStore: GaugeStore
+
+    var esp: EspSerialClient? = null
+    var can: GsUsbCanClient? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -16,6 +20,7 @@ class App : Application() {
         settings = AppSettings(this)
         textStore = TextInfoStore(this)
         brightness = BrightnessController(this)
+        gaugeStore = GaugeStore(this)
         repo.attachTextParser(TextInfoParser(textStore))
     }
 }

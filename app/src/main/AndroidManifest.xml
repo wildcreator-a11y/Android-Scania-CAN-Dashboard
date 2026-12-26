@@ -30,6 +30,8 @@
                 android:resource="@xml/usb_device_filter" />
         </activity>
 
+        <activity android:name=".SignalsListActivity"
+            android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".SettingsActivity"
             android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".DeviceSettingsActivity"
