@@ -12,7 +12,7 @@ class GaugeStore(ctx: Context) {
 
     init { if (!load()) { createDefaults(); save() } }
 
-    fun all(): List<GaugeConfig> = gauges
+    fun all(): List<SignalDef> = defs.toList()
     fun byId(id: String): GaugeConfig? = gauges.firstOrNull { it.id == id }
     fun upsert(g: GaugeConfig) { gauges.removeAll { it.id == g.id }; gauges.add(g) }
     fun remove(id: String) { gauges.removeAll { it.id == id }; save() }

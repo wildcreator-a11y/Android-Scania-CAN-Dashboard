@@ -22,7 +22,7 @@ class SignalStore(ctx: Context) {
     private fun prefs() = appCtx.getSharedPreferences("scania_signals", Context.MODE_PRIVATE)
     private fun markDefaultsRev() { prefs().edit().putInt("defaults_rev", DEFAULTS_REV).apply() }
 
-    fun all(): List<SignalDef> = defs
+    fun all(): List<SignalDef> = defs.toList()
     fun byId(id: String): SignalDef? = defs.firstOrNull { it.id == id }
     fun byEspKey(key: String): SignalDef? =
         defs.firstOrNull { it.source == "ESP" && it.espKey == key }

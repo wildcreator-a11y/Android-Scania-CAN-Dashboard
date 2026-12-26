@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         super.onResume()
         usb.autoConnect()
         updateStatus()
-        dashboard.setGauges(gaugeStore.all())
+        // Не пересоздаём gauge views — сохраняем сглаживание и маркеры min/max
         handler.post(refreshRunnable)
     }
 
@@ -185,7 +185,6 @@ class MainActivity : Activity() {
         val allSignals = store.all().filter { it.enabled }
         val names = allSignals.map { "${it.title} (${it.id})" }.toTypedArray()
         val curIdx = allSignals.indexOfFirst { it.id == cfg.signalId }.coerceAtLeast(0)
-        val curIdx2 = allSignals.indexOfFirst { it.id == cfg.signalId2 }.coerceAtLeast(0)
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 24)
@@ -199,49 +198,41 @@ class MainActivity : Activity() {
         }
         box.addView(spType)
 
-        val lblSig1 = Ui.text(this, "Сигнал 1:", 12f, Ui.TEXT_DIM); box.addView(lblSig1)
+        val lblSig1 = Ui.text(this, "Сигнал:", 12f, Ui.TEXT_DIM); box.addView(lblSig1)
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, names)
             setSelection(curIdx)
         }
         box.addView(spinner)
 
-        val lblSig2 = Ui.text(this, "Сигнал 2 (accel — long, steer — yaw):", 12f, Ui.TEXT_DIM); box.addView(lblSig2)
-        val sp2 = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, names)
-            setSelection(curIdx2)
-        }
-        box.addView(sp2)
-
         val lblFixed = Ui.text(this,
-            "Фиксированные сигналы: accel — can.lat_accel + can.long_accel; steer — can.steer_angle + can.yaw_rate",
+            "Фиксированные: accel — can.lat_accel + can.long_accel; steer — can.steer_angle + can.yaw_rate",
             11f, Ui.TEXT_DIM)
         lblFixed.visibility = View.GONE; box.addView(lblFixed)
 
-        box.addView(Ui.text(this, "Минимум:", 12f, Ui.TEXT_DIM))
+        box.addView(Ui.text(this, "Название прибора (пусто = название сигнала):", 12f, Ui.TEXT_DIM))
+        val etTitle = Ui.edit(this, cfg.title); box.addView(etTitle)
+
+        val lblMin = Ui.text(this, "Минимум:", 12f, Ui.TEXT_DIM); box.addView(lblMin)
         val etMin = Ui.editNumber(this, cfg.minVal.toString()); box.addView(etMin)
-        box.addView(Ui.text(this, "Максимум:", 12f, Ui.TEXT_DIM))
+        val lblMax = Ui.text(this, "Максимум:", 12f, Ui.TEXT_DIM); box.addView(lblMax)
         val etMax = Ui.editNumber(this, cfg.maxVal.toString()); box.addView(etMax)
 
-        box.addView(Ui.text(this,
+        val lblLampIcon = Ui.text(this,
             "Иконка лампы (parking_brake / position_lights / headlights / main_beam / turn_left / turn_right / drl / reverse / generic):",
-            12f, Ui.TEXT_DIM))
+            12f, Ui.TEXT_DIM); box.addView(lblLampIcon)
         val etLampIcon = Ui.edit(this, cfg.lampIcon); box.addView(etLampIcon)
 
-        box.addView(Ui.text(this, "Порог включения лампы (по умолч. 0.5):", 12f, Ui.TEXT_DIM))
+        val lblThresh = Ui.text(this, "Порог включения лампы:", 12f, Ui.TEXT_DIM); box.addView(lblThresh)
         val etThresh = Ui.editNumber(this, cfg.lampOnThreshold.toString()); box.addView(etThresh)
 
-        // --- Отображение (переехало из сигнала в прибор) ---
-        box.addView(Ui.text(this, "Отображение", 18f, Ui.TEXT))
+        box.addView(Ui.text(this, "Отображение", 16f, Ui.TEXT))
         box.addView(Ui.text(this, "Знаков после запятой (0–4):", 12f, Ui.TEXT_DIM))
         val etDec = Ui.editNumber(this, cfg.decimals.toString()); box.addView(etDec)
-
         box.addView(Ui.text(this, "Единица отображения (пусто = unit сигнала):", 12f, Ui.TEXT_DIM))
         val etUnit = Ui.edit(this, cfg.displayUnit); box.addView(etUnit)
-
-        box.addView(Ui.text(this, "Множитель (LINEAR):", 12f, Ui.TEXT_DIM))
+        box.addView(Ui.text(this, "Множитель (LINEAR, напр. бар→мм рт.ст. = 750.06):", 12f, Ui.TEXT_DIM))
         val etScale = Ui.editNumber(this, cfg.displayScale.toString()); box.addView(etScale)
-
         box.addView(Ui.text(this, "Смещение (LINEAR):", 12f, Ui.TEXT_DIM))
         val etOffset = Ui.editNumber(this, cfg.displayOffset.toString()); box.addView(etOffset)
 
@@ -264,12 +255,23 @@ class MainActivity : Activity() {
         box.addView(spDep)
 
         fun updateVisibility(type: String) {
-            val hide = type == "accel" || type == "steer"
-            spinner.visibility = if (hide) View.GONE else View.VISIBLE
-            sp2.visibility = if (hide) View.GONE else View.VISIBLE
-            lblSig1.visibility = if (hide) View.GONE else View.VISIBLE
-            lblSig2.visibility = if (hide) View.GONE else View.VISIBLE
-            lblFixed.visibility = if (hide) View.VISIBLE else View.GONE
+            val isSpecial = type == "accel" || type == "steer"
+            val isLamp = type == "lamp"
+            val isNumeric = type == "numeric"
+
+            lblSig1.visibility = if (isSpecial) View.GONE else View.VISIBLE
+            spinner.visibility = if (isSpecial) View.GONE else View.VISIBLE
+            lblFixed.visibility = if (isSpecial) View.VISIBLE else View.GONE
+
+            lblMin.visibility = if (isNumeric) View.VISIBLE else View.GONE
+            etMin.visibility = if (isNumeric) View.VISIBLE else View.GONE
+            lblMax.visibility = if (isNumeric) View.VISIBLE else View.GONE
+            etMax.visibility = if (isNumeric) View.VISIBLE else View.GONE
+
+            lblLampIcon.visibility = if (isLamp) View.VISIBLE else View.GONE
+            etLampIcon.visibility = if (isLamp) View.VISIBLE else View.GONE
+            lblThresh.visibility = if (isLamp) View.VISIBLE else View.GONE
+            etThresh.visibility = if (isLamp) View.VISIBLE else View.GONE
         }
         updateVisibility(types[spType.selectedItemPosition])
         spType.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -285,24 +287,33 @@ class MainActivity : Activity() {
             .setPositiveButton("OK") { _, _ ->
                 val type = spType.selectedItem.toString()
                 cfg.gaugeType = type
+                val customTitle = etTitle.text.toString().trim()
+
                 when (type) {
                     "accel" -> {
-                        cfg.signalId = "can.lat_accel"; cfg.signalId2 = "can.long_accel"
-                        cfg.title = "Ускорения"; cfg.unit = "м/с²"
+                        cfg.signalId = "can.lat_accel"
+                        cfg.signalId2 = "can.long_accel"
+                        cfg.unit = "м/с²"
+                        cfg.title = customTitle.ifEmpty { "Ускорения" }
                     }
                     "steer" -> {
-                        cfg.signalId = "can.steer_angle"; cfg.signalId2 = "can.yaw_rate"
-                        cfg.title = "Руль"; cfg.unit = "°"
+                        cfg.signalId = "can.steer_angle"
+                        cfg.signalId2 = "can.yaw_rate"
+                        cfg.unit = "°"
+                        cfg.title = customTitle.ifEmpty { "Руль" }
                     }
                     else -> {
                         val sel = allSignals.getOrNull(spinner.selectedItemPosition)
                         if (sel != null) {
-                            cfg.signalId = sel.id; cfg.title = sel.title; cfg.unit = sel.unit
+                            cfg.signalId = sel.id
+                            cfg.unit = sel.unit
+                            cfg.title = customTitle.ifEmpty { sel.title }
+                        } else {
+                            cfg.title = customTitle.ifEmpty { cfg.title }
                         }
-                        val sel2 = allSignals.getOrNull(sp2.selectedItemPosition)
-                        if (sel2 != null) cfg.signalId2 = sel2.id
                     }
                 }
+
                 cfg.minVal = etMin.text.toString().toFloatOrNull() ?: 0f
                 cfg.maxVal = etMax.text.toString().toFloatOrNull() ?: 100f
                 cfg.lampIcon = etLampIcon.text.toString().trim()
@@ -313,7 +324,8 @@ class MainActivity : Activity() {
                 cfg.displayOffset = etOffset.text.toString().toFloatOrNull() ?: 0f
                 cfg.conversionType = spConv.selectedItem.toString()
                 cfg.conversionDep = if (spDep.selectedItemPosition == 0) ""
-                                    else allSignals.getOrNull(spDep.selectedItemPosition - 1)?.id ?: ""
+                                     else allSignals.getOrNull(spDep.selectedItemPosition - 1)?.id ?: ""
+
                 gaugeStore.upsert(cfg); gaugeStore.save()
                 dashboard.setGauges(gaugeStore.all())
             }
