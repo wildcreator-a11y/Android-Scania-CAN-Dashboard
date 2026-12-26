@@ -140,8 +140,10 @@ object Ui {
     }
 
     fun editNumber(ctx: Context, value: String): EditText {
-        return edit(ctx, value).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        }
+    return edit(ctx, value).apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                InputType.TYPE_NUMBER_FLAG_SIGNED
     }
+}
 }

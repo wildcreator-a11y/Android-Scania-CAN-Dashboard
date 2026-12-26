@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -17,7 +16,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
@@ -32,7 +30,7 @@ class MainActivity : Activity() {
     private lateinit var usb: UsbConnectionManager
     private lateinit var dashboard: DashboardView
     private lateinit var statusView: TextView
-    private var rootView: View? = null
+    private lateinit var gaugeStore: GaugeStore
     private val handler = Handler(Looper.getMainLooper())
     private var lastAppliedBrightness = -1
     private var lastIllPercent = -1
@@ -40,7 +38,7 @@ class MainActivity : Activity() {
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
-            updateGaugeValues()
+            dashboard.refreshAll()
             repo.sendOverridesToEsp(settings.espTxIntervalMs)
             applyAutoBrightness()
             updateStatus()
@@ -61,25 +59,20 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = app.store
-        repo = app.repo
-        settings = app.settings
-        brightness = app.brightness
-        usb = UsbConnectionManager(this)
+        store = app.store; repo = app.repo; settings = app.settings
+        brightness = app.brightness; usb = UsbConnectionManager(this)
+        gaugeStore = app.gaugeStore
 
         val svcIntent = Intent(this, CanForegroundService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(svcIntent)
         else startService(svcIntent)
 
-        // Root: header + dashboard
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Ui.BG_BLACK)
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.BG_BLACK)
         }
 
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(16, 8, 16, 8)
+            orientation = LinearLayout.HORIZONTAL; setPadding(16, 8, 16, 8)
         }
         statusView = Ui.text(this, "", 13f, Ui.TEXT_DIM).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -96,19 +89,18 @@ class MainActivity : Activity() {
 
         dashboard = DashboardView(this).apply {
             gridSizePx = (16 * resources.displayMetrics.density).toInt().coerceAtLeast(24)
+            displayProvider = { signalId -> repo.getDisplayValue(signalId) }
         }
-        dashboard.setGauges(app.gaugeStore.all())
+        dashboard.setGauges(gaugeStore.all())
         dashboard.onGaugeMoved = { cfg ->
-            app.gaugeStore.upsert(cfg)
-            app.gaugeStore.save()
+            gaugeStore.upsert(cfg); gaugeStore.save()
         }
-        dashboard.onGaugeClicked = { g -> showGaugeEditor(g.config) }
-        dashboard.onGaugeLongClicked = { g -> showGaugeContextMenu(g.config) }
+        dashboard.onGaugeClicked = { cfg -> showGaugeEditor(cfg) }
+        dashboard.onGaugeLongClicked = { cfg -> showGaugeContextMenu(cfg) }
         root.addView(dashboard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        rootView = root
         setContentView(root)
         registerUsbReceiver()
     }
@@ -125,25 +117,14 @@ class MainActivity : Activity() {
         super.onResume()
         usb.autoConnect()
         updateStatus()
-        dashboard.setGauges(app.gaugeStore.all())
+        dashboard.setGauges(gaugeStore.all())
         handler.post(refreshRunnable)
     }
 
-    override fun onPause() {
-        super.onPause()
-        handler.removeCallbacks(refreshRunnable)
-    }
-
+    override fun onPause() { super.onPause(); handler.removeCallbacks(refreshRunnable) }
     override fun onDestroy() {
         super.onDestroy()
         try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}
-    }
-
-    private fun updateGaugeValues() {
-        for (cfg in app.gaugeStore.all()) {
-            val v = repo.get(cfg.signalId)
-            dashboard.updateValue(cfg.signalId, v)
-        }
     }
 
     private fun updateStatus() {
@@ -166,78 +147,93 @@ class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         if (now - lastBrightnessApplyMs < 500) return
         if (lastAppliedBrightness >= 0 && abs(target - lastAppliedBrightness) < 3) {
-            lastIllPercent = p
-            return
+            lastIllPercent = p; return
         }
         brightness.setBrightnessRaw(target)
-        lastAppliedBrightness = target
-        lastIllPercent = p
+        lastAppliedBrightness = target; lastIllPercent = p
         lastBrightnessApplyMs = now
     }
 
     private fun addGauge() {
         val def = store.all().firstOrNull { it.source == "CAN" && it.enabled }
-        app.gaugeStore.addNew(def)
-        dashboard.setGauges(app.gaugeStore.all())
+        gaugeStore.addNew(def)
+        dashboard.setGauges(gaugeStore.all())
     }
 
-    private fun showGaugeContextMenu(cfg: GaugeConfig?) {
-        if (cfg == null) return
+    private fun showGaugeContextMenu(cfg: GaugeConfig) {
         AlertDialog.Builder(this)
             .setTitle(cfg.title.ifEmpty { "Прибор" })
             .setItems(arrayOf("Редактировать", "Удалить")) { _, which ->
                 when (which) {
                     0 -> showGaugeEditor(cfg)
-                    1 -> {
-                        app.gaugeStore.remove(cfg.id)
-                        dashboard.setGauges(app.gaugeStore.all())
-                    }
+                    1 -> { gaugeStore.remove(cfg.id); dashboard.setGauges(gaugeStore.all()) }
                 }
             }
             .show()
     }
 
-    private fun showGaugeEditor(cfg: GaugeConfig?) {
-        if (cfg == null) return
+    private fun showGaugeEditor(cfg: GaugeConfig) {
         val signalDefs = store.all().filter { it.source == "CAN" && it.enabled }
-        if (signalDefs.isEmpty()) return
         val names = signalDefs.map { "${it.title} (${it.id})" }.toTypedArray()
         val curIdx = signalDefs.indexOfFirst { it.id == cfg.signalId }.coerceAtLeast(0)
 
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 24)
+            orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 24)
         }
-        box.addView(Ui.text(this, "Сигнал:", 12f, Ui.TEXT_DIM))
+
+        box.addView(Ui.text(this, "Тип прибора:", 12f, Ui.TEXT_DIM))
+        val types = listOf("numeric", "accel", "steer", "lamp")
+        val spType = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, types)
+            setSelection(types.indexOf(cfg.gaugeType).coerceAtLeast(0))
+        }
+        box.addView(spType)
+
+        box.addView(Ui.text(this, "Сигнал 1:", 12f, Ui.TEXT_DIM))
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, names)
             setSelection(curIdx)
         }
         box.addView(spinner)
 
-        box.addView(Ui.text(this, "Минимум:", 12f, Ui.TEXT_DIM))
-        val etMin = Ui.editNumber(this, cfg.minVal.toString())
-        box.addView(etMin)
+        box.addView(Ui.text(this, "Сигнал 2 (accel — long, steer — yaw):", 12f, Ui.TEXT_DIM))
+        val sp2 = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, names)
+            val i2 = signalDefs.indexOfFirst { it.id == cfg.signalId2 }.coerceAtLeast(0)
+            setSelection(i2)
+        }
+        box.addView(sp2)
 
+        box.addView(Ui.text(this, "Минимум:", 12f, Ui.TEXT_DIM))
+        val etMin = Ui.editNumber(this, cfg.minVal.toString()); box.addView(etMin)
         box.addView(Ui.text(this, "Максимум:", 12f, Ui.TEXT_DIM))
-        val etMax = Ui.editNumber(this, cfg.maxVal.toString())
-        box.addView(etMax)
+        val etMax = Ui.editNumber(this, cfg.maxVal.toString()); box.addView(etMax)
+
+        box.addView(Ui.text(this, "Иконка лампы (parking_brake / position_lights / headlights / main_beam / turn_left / turn_right / generic):", 12f, Ui.TEXT_DIM))
+        val etLampIcon = Ui.edit(this, cfg.lampIcon); box.addView(etLampIcon)
+
+        box.addView(Ui.text(this, "Порог включения лампы (по умолч. 0.5):", 12f, Ui.TEXT_DIM))
+        val etThresh = Ui.editNumber(this, cfg.lampOnThreshold.toString()); box.addView(etThresh)
 
         AlertDialog.Builder(this)
             .setTitle("Настройка прибора")
             .setView(box)
             .setPositiveButton("OK") { _, _ ->
+                cfg.gaugeType = spType.selectedItem.toString()
                 val sel = signalDefs.getOrNull(spinner.selectedItemPosition)
                 if (sel != null) {
                     cfg.signalId = sel.id
                     cfg.title = sel.title
-                    cfg.unit = sel.unit
+                    cfg.unit = sel.displayUnitEffective()
                 }
+                val sel2 = signalDefs.getOrNull(sp2.selectedItemPosition)
+                if (sel2 != null) cfg.signalId2 = sel2.id
                 cfg.minVal = etMin.text.toString().toFloatOrNull() ?: 0f
                 cfg.maxVal = etMax.text.toString().toFloatOrNull() ?: 100f
-                app.gaugeStore.upsert(cfg)
-                app.gaugeStore.save()
-                dashboard.setGauges(app.gaugeStore.all())
+                cfg.lampIcon = etLampIcon.text.toString().trim()
+                cfg.lampOnThreshold = etThresh.text.toString().toFloatOrNull() ?: 0.5f
+                gaugeStore.upsert(cfg); gaugeStore.save()
+                dashboard.setGauges(gaugeStore.all())
             }
             .setNegativeButton("Отмена", null)
             .show()

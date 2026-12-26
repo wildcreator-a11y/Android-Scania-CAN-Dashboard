@@ -103,6 +103,22 @@ class TelemetryRepository(private val store: SignalStore) {
         return null
     }
 
+    fun getDisplayValue(signalId: String): Float? {
+    val raw = values[signalId] ?: return null
+    val def = store.byId(signalId) ?: return raw
+    val deps = HashMap<String, Float>()
+    if (def.conversionDep.isNotEmpty()) {
+        values[def.conversionDep]?.let { deps[def.conversionDep] = it }
+    }
+    return def.convert(raw, deps)
+    }
+
+fun getDisplayUnit(signalId: String): String =
+    store.byId(signalId)?.displayUnitEffective() ?: ""
+
+fun getDisplayDecimals(signalId: String): Int =
+    store.byId(signalId)?.decimals ?: 1
+
     fun sendOverridesToEsp(intervalMs: Int = 200) {
         val client = esp ?: return
         val now = System.currentTimeMillis()

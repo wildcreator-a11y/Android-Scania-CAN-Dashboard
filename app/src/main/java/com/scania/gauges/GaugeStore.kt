@@ -8,48 +8,60 @@ class GaugeStore(ctx: Context) {
     private val appCtx = ctx.applicationContext
     private val file = File(appCtx.filesDir, "gauges.json")
     private val gauges = mutableListOf<GaugeConfig>()
+    var version: Long = 0; private set
 
-    var version: Long = 0
-        private set
-
-    init {
-        if (!load()) {
-            createDefaults()
-            save()
-        }
-    }
+    init { if (!load()) { createDefaults(); save() } }
 
     fun all(): List<GaugeConfig> = gauges
     fun byId(id: String): GaugeConfig? = gauges.firstOrNull { it.id == id }
+    fun upsert(g: GaugeConfig) { gauges.removeAll { it.id == g.id }; gauges.add(g) }
+    fun remove(id: String) { gauges.removeAll { it.id == id }; save() }
 
-    fun upsert(g: GaugeConfig) {
-        gauges.removeAll { it.id == g.id }
-        gauges.add(g)
-    }
-
-    fun remove(id: String) {
-        gauges.removeAll { it.id == id }
-        save()
-    }
-
-    fun addNew(signalDef: SignalDef? = null): GaugeConfig {
+    fun addNew(signalDef: SignalDef? = null, type: String = "auto"): GaugeConfig {
+        val sigId = signalDef?.id ?: ""
+        val autoType = if (type == "auto") detectType(sigId) else type
         val cfg = GaugeConfig(
             id = "gauge." + System.currentTimeMillis(),
-            signalId = signalDef?.id ?: "",
+            signalId = sigId,
             xPx = 100, yPx = 60, sizePx = 340,
-            minVal = 0f, maxVal = 100f,
+            minVal = 0f, maxVal = defaultMaxFor(sigId, autoType),
             title = signalDef?.title ?: "Прибор",
-            unit = signalDef?.unit ?: ""
+            unit = signalDef?.displayUnitEffective() ?: "",
+            gaugeType = autoType,
+            signalId2 = defaultSecondary(sigId, autoType)
         )
-        gauges.add(cfg)
-        save()
-        return cfg
+        gauges.add(cfg); save(); return cfg
+    }
+
+    private fun detectType(signalId: String): String = when {
+        signalId == "can.steer_angle" -> "steer"
+        signalId == "can.lat_accel" || signalId == "can.long_accel" -> "accel"
+        signalId.startsWith("esp.brk") || signalId.contains("light") ||
+                signalId.startsWith("esp.acc") || signalId.startsWith("esp.ill") ||
+                signalId.startsWith("esp.rev") -> "lamp"
+        else -> "numeric"
+    }
+
+    private fun defaultSecondary(signalId: String, type: String): String = when (type) {
+        "accel" -> if (signalId == "can.lat_accel") "can.long_accel" else "can.lat_accel"
+        "steer" -> "can.yaw_rate"
+        else -> ""
+    }
+
+    private fun defaultMaxFor(signalId: String, type: String): Float = when {
+        type == "accel" -> 10f
+        type == "steer" -> 900f
+        type == "lamp" -> 1f
+        signalId == "can.rpm" -> 2500f
+        signalId == "can.speed" -> 120f
+        signalId.contains("air") -> 10f
+        signalId.contains("temp") || signalId.contains("ambient") -> 60f
+        else -> 100f
     }
 
     fun save() {
         try {
-            val arr = JSONArray()
-            gauges.forEach { arr.put(it.toJson()) }
+            val arr = JSONArray(); gauges.forEach { arr.put(it.toJson()) }
             file.writeText(arr.toString(2))
         } catch (_: Exception) {}
         version++
@@ -67,11 +79,11 @@ class GaugeStore(ctx: Context) {
 
     private fun createDefaults() {
         gauges.add(GaugeConfig(
-            id = "gauge.rpm",
-            signalId = "can.rpm",
+            id = "gauge.rpm", signalId = "can.rpm",
             xPx = 100, yPx = 60, sizePx = 340,
             minVal = 0f, maxVal = 2500f,
-            title = "Обороты", unit = "об/мин"
+            title = "Обороты", unit = "об/мин",
+            gaugeType = "numeric"
         ))
     }
 }
