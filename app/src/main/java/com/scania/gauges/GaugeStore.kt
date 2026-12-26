@@ -8,14 +8,29 @@ class GaugeStore(ctx: Context) {
     private val appCtx = ctx.applicationContext
     private val file = File(appCtx.filesDir, "gauges.json")
     private val gauges = mutableListOf<GaugeConfig>()
-    var version: Long = 0; private set
+    var version: Long = 0
+        private set
 
-    init { if (!load()) { createDefaults(); save() } }
+    init {
+        if (!load()) {
+            createDefaults()
+            save()
+        }
+    }
 
-    fun all(): List<SignalDef> = defs.toList()
+    fun all(): List<GaugeConfig> = gauges.toList()
+
     fun byId(id: String): GaugeConfig? = gauges.firstOrNull { it.id == id }
-    fun upsert(g: GaugeConfig) { gauges.removeAll { it.id == g.id }; gauges.add(g) }
-    fun remove(id: String) { gauges.removeAll { it.id == id }; save() }
+
+    fun upsert(g: GaugeConfig) {
+        gauges.removeAll { it.id == g.id }
+        gauges.add(g)
+    }
+
+    fun remove(id: String) {
+        gauges.removeAll { it.id == id }
+        save()
+    }
 
     fun addNew(signalDef: SignalDef? = null, type: String = "auto"): GaugeConfig {
         val sigId = signalDef?.id ?: ""
@@ -31,7 +46,9 @@ class GaugeStore(ctx: Context) {
             signalId2 = defaultSecondary(sigId, autoType),
             decimals = if (autoType == "lamp") 0 else 1
         )
-        gauges.add(cfg); save(); return cfg
+        gauges.add(cfg)
+        save()
+        return cfg
     }
 
     private fun detectType(signalId: String): String = when {
@@ -62,7 +79,8 @@ class GaugeStore(ctx: Context) {
 
     fun save() {
         try {
-            val arr = JSONArray(); gauges.forEach { arr.put(it.toJson()) }
+            val arr = JSONArray()
+            gauges.forEach { arr.put(it.toJson()) }
             file.writeText(arr.toString(2))
         } catch (_: Exception) {}
         version++
@@ -73,9 +91,13 @@ class GaugeStore(ctx: Context) {
         return try {
             val arr = JSONArray(file.readText())
             gauges.clear()
-            for (i in 0 until arr.length()) gauges.add(GaugeConfig.fromJson(arr.getJSONObject(i)))
+            for (i in 0 until arr.length()) {
+                gauges.add(GaugeConfig.fromJson(arr.getJSONObject(i)))
+            }
             true
-        } catch (_: Exception) { false }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun createDefaults() {
