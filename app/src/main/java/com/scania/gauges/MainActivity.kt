@@ -123,7 +123,6 @@ class MainActivity : Activity() {
         super.onResume()
         usb.autoConnect()
         updateStatus()
-        // Не пересоздаём gauge views — сохраняем сглаживание и маркеры min/max
         handler.post(refreshRunnable)
     }
 
@@ -274,9 +273,34 @@ class MainActivity : Activity() {
             etThresh.visibility = if (isLamp) View.VISIBLE else View.GONE
         }
         updateVisibility(types[spType.selectedItemPosition])
+
+        // Авто-название: зависит от типа и выбранного сигнала
+        fun computeAutoTitle(typePos: Int, sigPos: Int): String = when (types[typePos]) {
+            "accel" -> "Ускорения"
+            "steer" -> "Руль"
+            else -> allSignals.getOrNull(sigPos)?.title ?: ""
+        }
+        var prevAutoTitle = computeAutoTitle(spType.selectedItemPosition, spinner.selectedItemPosition)
+
+        // Обновляем поле названия, только если оно ещё содержит предыдущее авто-название или пусто
+        fun onAutoChanged(newAuto: String) {
+            val current = etTitle.text.toString().trim()
+            if (current.isEmpty() || current == prevAutoTitle) {
+                etTitle.setText(newAuto)
+            }
+            prevAutoTitle = newAuto
+        }
+
         spType.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 updateVisibility(types[pos])
+                onAutoChanged(computeAutoTitle(pos, spinner.selectedItemPosition))
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                onAutoChanged(computeAutoTitle(spType.selectedItemPosition, pos))
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
