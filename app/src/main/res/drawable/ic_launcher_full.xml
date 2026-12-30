@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z" android:fillColor="#041E42"/>
+    <path android:pathData="M0,0 L108,0 L108,54 L0,72 Z" android:fillColor="#0B2D5E" android:fillAlpha="0.65"/>
+
+    <!-- Эмблема Scania: щит + корона + грифон -->
+    <path
+        android:pathData="M26,22 Q26,18 30,18 L66,18 Q70,18 70,22 L70,46 Q70,60 48,72 Q26,60 26,46 Z"
+        android:fillColor="#08244C"
+        android:strokeColor="#D1D5DB"
+        android:strokeWidth="2.5"/>
+    <path
+        android:pathData="M36,24 L40,16 L48,22 L56,16 L60,24 Z"
+        android:fillColor="#FACC15"/>
+    <path
+        android:pathData="M31,38 L40,30 L52,28 L59,25 L62,33 L64,45 L59,56 L54,64 L45,64 L43,55 L43,46 L38,44 L32,44 Z"
+        android:fillColor="#E53935"/>
+    <path
+        android:pathData="M51,37 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0"
+        android:fillColor="#FACC15"/>
+
+    <!-- Стилизованная наклонённая шкала и стрелка поверх снизу справа -->
+    <group android:pivotX="76" android:pivotY="78" android:rotation="-14">
+        <path
+            android:pathData="M54,84 A23,23 0 1,1 98,84"
+            android:fillColor="#101824"
+            android:fillAlpha="0.88"
+            android:strokeColor="#00E676"
+            android:strokeWidth="3.5"
+            android:strokeLineCap="round"/>
+        <path android:pathData="M58,76 L62,78" android:strokeColor="#FFFFFF" android:strokeWidth="2"/>
+        <path android:pathData="M65,66 L68,70" android:strokeColor="#FFFFFF" android:strokeWidth="2"/>
+        <path android:pathData="M76,62 L76,67" android:strokeColor="#FFFFFF" android:strokeWidth="2"/>
+        <path android:pathData="M87,66 L84,70" android:strokeColor="#FFFFFF" android:strokeWidth="2"/>
+        <path android:pathData="M94,76 L90,78" android:strokeColor="#FFFFFF" android:strokeWidth="2"/>
+        <path
+            android:pathData="M76,83 L88,69"
+            android:strokeColor="#FF2A2A"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"/>
+        <path
+            android:pathData="M72.5,83 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0"
+            android:fillColor="#FFFFFF"/>
+    </group>
+</vector>

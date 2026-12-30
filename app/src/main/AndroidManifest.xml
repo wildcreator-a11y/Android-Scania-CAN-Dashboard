@@ -1,27 +1,67 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.scania.gauges">
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <application
+        android:name=".App"
         android:allowBackup="true"
+        android:icon="@drawable/ic_launcher_full"
+        android:roundIcon="@drawable/ic_launcher_full"
         android:label="Scania Gauges"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:requestLegacyExternalStorage="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="landscape">
+            android:screenOrientation="landscape"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_device_filter" />
         </activity>
 
-        <activity
-            android:name=".SignalEditorActivity"
-            android:exported="false"
-            android:screenOrientation="landscape" />
+        <activity android:name=".SignalsListActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".SettingsActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".DeviceSettingsActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".DataSettingsActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".ScreenSettingsActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".RawDataActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".SignalEditorActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".DtcActivity" android:exported="false" android:screenOrientation="landscape" />
+        <activity android:name=".CanConsoleActivity" android:exported="false" android:screenOrientation="landscape" />
 
+        <service
+            android:name=".CanForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.scania.gauges.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

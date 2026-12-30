@@ -5,7 +5,7 @@ import org.json.JSONObject
 data class SignalDef(
     var id: String = "",
     var title: String = "",
-    var source: String = "CAN",   // "ESP" или "CAN"
+    var source: String = "CAN",
     var espKey: String = "",
 
     var canId: Int = 0,
@@ -18,29 +18,29 @@ data class SignalDef(
 
     var selectorByte: Int = -1,
     var selectorValue: Int = 0,
+    var selectorMask: Int = 0xFF,
 
     var bitStart: Int = -1,
     var bitLength: Int = 0,
 
-    var enabled: Boolean = true
+    var updateMode: String = "EVENT",
+    var enabled: Boolean = true,
+
+    var tlmName: String = "",
+    var sendToEsp: Boolean = false
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
-        put("id", id)
-        put("title", title)
-        put("source", source)
-        put("espKey", espKey)
-        put("canId", canId)
-        put("startByte", startByte)
-        put("length", length)
+        put("id", id); put("title", title); put("source", source)
+        put("espKey", espKey); put("canId", canId)
+        put("startByte", startByte); put("length", length)
         put("littleEndian", littleEndian)
-        put("scale", scale.toDouble())
-        put("offset", offset.toDouble())
+        put("scale", scale.toDouble()); put("offset", offset.toDouble())
         put("unit", unit)
-        put("selectorByte", selectorByte)
-        put("selectorValue", selectorValue)
-        put("bitStart", bitStart)
-        put("bitLength", bitLength)
-        put("enabled", enabled)
+        put("selectorByte", selectorByte); put("selectorValue", selectorValue)
+        put("selectorMask", selectorMask)
+        put("bitStart", bitStart); put("bitLength", bitLength)
+        put("updateMode", updateMode); put("enabled", enabled)
+        put("tlmName", tlmName); put("sendToEsp", sendToEsp)
     }
 
     companion object {
@@ -58,9 +58,14 @@ data class SignalDef(
             unit = o.optString("unit", ""),
             selectorByte = o.optInt("selectorByte", -1),
             selectorValue = o.optInt("selectorValue", 0),
+            selectorMask = o.optInt("selectorMask", 0xFF),
             bitStart = o.optInt("bitStart", -1),
             bitLength = o.optInt("bitLength", 0),
-            enabled = o.optBoolean("enabled", true)
+            updateMode = o.optString("updateMode", "EVENT"),
+            enabled = o.optBoolean("enabled", true),
+            tlmName = o.optString("tlmName", ""),
+            sendToEsp = o.optBoolean("sendToEsp", false)
         )
     }
 }
+

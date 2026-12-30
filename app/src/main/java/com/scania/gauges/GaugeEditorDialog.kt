@@ -1,0 +1,370 @@
+package com.scania.gauges
+
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.view.View
+import android.view.WindowManager
+import android.widget.*
+import java.io.File
+import java.util.Locale
+
+object GaugeEditorDialog {
+
+    private val COLOR_NAMES = listOf(
+        "Зелёный Scania (#7CFF00)", "Белый (#FFFFFF)", "Янтарный (#FFA000)",
+        "Красный (#FF2A2A)", "Голубой (#3BC9DB)", "Оранжевый (#FF6D00)",
+        "Жёлтый (#FFD600)", "Серый (#9E9E9E)"
+    )
+    private val COLOR_VALUES = intArrayOf(
+        0xFF7CFF00.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFA000.toInt(),
+        0xFFFF2A2A.toInt(), 0xFF3BC9DB.toInt(), 0xFFFF6D00.toInt(),
+        0xFFFFD600.toInt(), 0xFF9E9E9E.toInt()
+    )
+
+    fun show(
+        ctx: Context,
+        cfg: GaugeConfig,
+        fromOverlay: Boolean = false,
+        onPickIconOn: (() -> Unit)? = null,
+        onPickIconOff: (() -> Unit)? = null,
+        onSaved: () -> Unit
+    ) {
+        val app = ctx.applicationContext as App
+        val store = app.store
+        val settings = app.settings
+
+        val types = listOf("numeric", "bar", "digital", "arc_graph", "accel", "steer", "lamp", "gear", "truck", "pneumatic", "trip")
+        val typeNames = listOf(
+            "Шкала круглая (numeric)", "Барграф (bar)", "Сегментный + график (digital)",
+            "Полукруглая шкала + график (arc_graph)", "Ускорения (accel)", "Руль и рыскание (steer)",
+            "Лампа / индикатор (lamp)", "Передачи КПП (gear)", "Весовой контроль (truck)",
+            "Пневмосистема 3 контура (pneumatic)", "Трип-компьютер (trip)"
+        )
+
+        fun signalsFor(type: String): List<SignalDef> {
+            val all = store.all().filter { it.enabled }
+            val isGear = { s: SignalDef -> s.id.startsWith("can.gear") }
+            return when (type) {
+                "lamp" -> all.filter { it.bitLength > 0 || (it.unit.isEmpty() && !isGear(it)) }
+                "numeric", "bar", "digital", "arc_graph" -> all.filter { it.bitLength <= 0 && (it.unit.isNotEmpty() || isGear(it)) }
+                else -> emptyList()
+            }
+        }
+
+        val iconList = listOf(
+            "(авто)", "park_brake", "brake_fault", "brake_fluid_plain", "stop_warning",
+            "cab_tilt", "seatbelt", "coolant_hot", "coolant_cold", "oil_pressure",
+            "general_warning", "esp_stability", "lift_axle_trailer", "lift_axle_truck",
+            "rear_fog", "diff_lock", "glow_plug", "check_engine", "low_fuel",
+            "high_beam", "retarder", "eco_roll_auto",
+            "turn_left_truck", "turn_right_truck", "turn_left_trailer", "turn_right_trailer",
+            "position_lights", "headlights", "drl", "reverse", "generic"
+        )
+
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 20, 40, 24)
+	    setBackgroundColor(0xFF1A1D24.toInt())
+        }
+
+        box.addView(Ui.text(ctx, "Тип прибора:", 12f, Ui.TEXT_DIM))
+        val spType = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, typeNames)
+            setSelection(types.indexOf(cfg.gaugeType).coerceAtLeast(0))
+        }
+        box.addView(spType)
+
+        val lblSig = Ui.text(ctx, "Сигнал:", 12f, Ui.TEXT_DIM)
+        box.addView(lblSig)
+
+        var currentSignals = signalsFor(cfg.gaugeType)
+        val spinner = Spinner(ctx).apply {
+            val names = currentSignals.map { "${it.title} (${it.id})" }.toTypedArray()
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, names)
+            val curIdx = currentSignals.indexOfFirst { it.id == cfg.signalId }.coerceAtLeast(0)
+            if (curIdx in currentSignals.indices) setSelection(curIdx)
+        }
+        box.addView(spinner)
+
+        box.addView(Ui.text(ctx, "Название:", 12f, Ui.TEXT_DIM))
+        val etTitle = Ui.edit(ctx, cfg.title)
+        box.addView(etTitle)
+
+        // Цвета прибора
+        box.addView(Ui.text(ctx, "Основной цвет (цифры / дуга / шкала):", 12f, Ui.TEXT_DIM))
+        val spAccent = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, COLOR_NAMES)
+            setSelection(COLOR_VALUES.indexOf(cfg.accentColor).let { if (it < 0) 0 else it })
+        }
+        box.addView(spAccent)
+
+        box.addView(Ui.text(ctx, "Дополнительный цвет (стрелка / маркер / акцент):", 12f, Ui.TEXT_DIM))
+        val spSecondary = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, COLOR_NAMES)
+            setSelection(COLOR_VALUES.indexOf(cfg.secondaryColor).let { if (it < 0) 3 else it })
+        }
+        box.addView(spSecondary)
+
+        val lblWf = Ui.text(ctx, "Соотношение сторон плитки (ширина / высота):", 12f, Ui.TEXT_DIM)
+        val etWf = Ui.editNumber(ctx, String.format(Locale.US, "%.2f", cfg.widthFactor))
+        if (!cfg.isWidget) { box.addView(lblWf); box.addView(etWf) }
+
+        val cbFlipH = CheckBox(ctx).apply { text = "Реверс влево↔вправо (flipH)"; isChecked = cfg.flipH; setTextColor(Ui.TEXT) }
+        val cbFlipV = CheckBox(ctx).apply { text = "Реверс вперёд↔назад (flipV)"; isChecked = cfg.flipV; setTextColor(Ui.TEXT) }
+        box.addView(cbFlipH); box.addView(cbFlipV)
+
+        // Шкалы и графики
+        val lblMin = Ui.text(ctx, "Минимум шкалы / графика:", 12f, Ui.TEXT_DIM); box.addView(lblMin)
+        val etMin = Ui.editNumber(ctx, cfg.minVal.toString()); box.addView(etMin)
+        val lblMax = Ui.text(ctx, "Максимум шкалы / графика:", 12f, Ui.TEXT_DIM); box.addView(lblMax)
+        val etMax = Ui.editNumber(ctx, cfg.maxVal.toString()); box.addView(etMax)
+        val cbAutoScale = CheckBox(ctx).apply {
+            text = "Авторасширение графика при выходе за границы"
+            isChecked = cfg.graphAutoScale; setTextColor(Ui.TEXT)
+        }
+        box.addView(cbAutoScale)
+        val cbShowGraph = CheckBox(ctx).apply {
+            text = "Показывать график под индикатором"
+            isChecked = cfg.showGraph; setTextColor(Ui.TEXT)
+        }
+        box.addView(cbShowGraph)
+
+        // Множитель, смещение и преобразование
+        val lblScale = Ui.text(ctx, "Множитель значения (например 0.001 для кг→т):", 12f, Ui.TEXT_DIM); box.addView(lblScale)
+        val etScale = Ui.editNumber(ctx, cfg.displayScale.toString()); box.addView(etScale)
+        val lblOffset = Ui.text(ctx, "Смещение значения:", 12f, Ui.TEXT_DIM); box.addView(lblOffset)
+        val etOffset = Ui.editNumber(ctx, cfg.displayOffset.toString()); box.addView(etOffset)
+
+        val convTypes = listOf("NONE", "FUEL_L100KM")
+        val lblConv = Ui.text(ctx, "Режим расчёта:", 12f, Ui.TEXT_DIM); box.addView(lblConv)
+        val spConv = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, listOf("Обычный (множитель + смещение)", "Расход л/ч → л/100км"))
+            setSelection(if (cfg.conversionType == "FUEL_L100KM") 1 else 0)
+        }
+        box.addView(spConv)
+
+        val lblFuelSpd = Ui.text(ctx, "Скорость перехода с л/ч на л/100км (км/ч):", 12f, Ui.TEXT_DIM)
+        val etFuelSpd = Ui.editNumber(ctx, settings.fuelSwitchSpeedKmh.toString())
+        box.addView(lblFuelSpd); box.addView(etFuelSpd)
+        val lblLampIcon = Ui.text(ctx, "Встроенная иконка:", 12f, Ui.TEXT_DIM); box.addView(lblLampIcon)
+        val spLampIcon = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, iconList)
+            setSelection(if (cfg.lampIcon.isEmpty()) 0 else iconList.indexOf(cfg.lampIcon).coerceAtLeast(0))
+        }
+        box.addView(spLampIcon)
+        val cbHideLabel = CheckBox(ctx).apply { text = "Скрыть подпись под лампой"; isChecked = cfg.hideLabel; setTextColor(Ui.TEXT) }
+        box.addView(cbHideLabel)
+        val lblThresh = Ui.text(ctx, "Значение «включено»:", 12f, Ui.TEXT_DIM); box.addView(lblThresh)
+        val etThresh = Ui.editNumber(ctx, cfg.lampOnValue.toString()); box.addView(etThresh)
+
+        val btnPickOn = Ui.button(ctx, "Выбрать PNG для ВКЛ") { onPickIconOn?.invoke() }
+        val tvOn = Ui.text(ctx, "Файл ВКЛ: ${if (cfg.customIconOnPath.isEmpty()) "нет" else File(cfg.customIconOnPath).name}", 11f, Ui.TEXT_DIM)
+        val btnPickOff = Ui.button(ctx, "Выбрать PNG для ВЫКЛ") { onPickIconOff?.invoke() }
+        val tvOff = Ui.text(ctx, "Файл ВЫКЛ: ${if (cfg.customIconOffPath.isEmpty()) "нет" else File(cfg.customIconOffPath).name}", 11f, Ui.TEXT_DIM)
+        val btnClearIcons = Ui.button(ctx, "Сбросить PNG-иконки") {
+            cfg.customIconOnPath = ""; cfg.customIconOffPath = ""
+            tvOn.text = "Файл ВКЛ: нет"; tvOff.text = "Файл ВЫКЛ: нет"
+        }
+        if (onPickIconOn != null) {
+            box.addView(btnPickOn); box.addView(tvOn); box.addView(btnPickOff); box.addView(tvOff); box.addView(btnClearIcons)
+        }
+
+        val lblTank = Ui.text(ctx, "Количество баков (1 или 2):", 12f, Ui.TEXT_DIM); box.addView(lblTank)
+        val etTank = Ui.editNumber(ctx, cfg.tankCount.toString()); box.addView(etTank)
+        val lblThr1 = Ui.text(ctx, "Порог оси 1 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr1)
+        val etThr1 = Ui.editNumber(ctx, cfg.thr1.toString()); box.addView(etThr1)
+        val lblThr2 = Ui.text(ctx, "Порог оси 2 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr2)
+        val etThr2 = Ui.editNumber(ctx, cfg.thr2.toString()); box.addView(etThr2)
+        val lblThr3 = Ui.text(ctx, "Порог оси 3 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr3)
+        val etThr3 = Ui.editNumber(ctx, cfg.thr3.toString()); box.addView(etThr3)
+        val lblThr23 = Ui.text(ctx, "Порог суммы осей 2+3 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr23)
+        val etThr23 = Ui.editNumber(ctx, cfg.thr23.toString()); box.addView(etThr23)
+
+        val tripLabels = arrayOf(
+            "Пройденное расстояние (км)", "Использованное топливо (л)",
+            "Средняя скорость (с учётом остановок)", "Средняя скорость (без остановок)",
+            "Топливо на холостом ходу (л)", "Время в движении и на ХХ (ЧЧ:ММ)",
+            "Дата и время последнего сброса","Средний расход топлива (л/100км)"
+        )
+        val tripCbs = Array(8) { idx ->
+            CheckBox(ctx).apply {
+                text = tripLabels[idx]
+                isChecked = (cfg.tripFieldsMask and (1 shl idx)) != 0
+                setTextColor(Ui.TEXT)
+            }.also { box.addView(it) }
+        }
+        val cbTripConfirm = CheckBox(ctx).apply {
+            text = "Подтверждать сброс трип-компьютера"
+            isChecked = cfg.tripConfirmReset; setTextColor(Ui.GREEN)
+        }
+        box.addView(cbTripConfirm)
+
+        val lblDec = Ui.text(ctx, "Знаков после запятой (0–4):", 12f, Ui.TEXT_DIM); box.addView(lblDec)
+        val etDec = Ui.editNumber(ctx, cfg.decimals.toString()); box.addView(etDec)
+        val lblUnit = Ui.text(ctx, "Единица отображения:", 12f, Ui.TEXT_DIM); box.addView(lblUnit)
+        val etUnit = Ui.edit(ctx, cfg.displayUnit); box.addView(etUnit)
+
+        // Размеры и прозрачность виджета (актуально для виджетов поверх окон)
+        val lblOvHdr = Ui.text(ctx, "Параметры виджета поверх окон", 15f, Ui.GREEN)
+        val lblOvW = Ui.text(ctx, "Ширина виджета (px):", 12f, Ui.TEXT_DIM)
+        val etOvW = Ui.editNumber(ctx, (if (cfg.overlayWidthPx > 0) cfg.overlayWidthPx else cfg.overlaySizePx).toString())
+        val lblOvH = Ui.text(ctx, "Высота виджета (px):", 12f, Ui.TEXT_DIM)
+        val etOvH = Ui.editNumber(ctx, cfg.overlaySizePx.toString())
+        val lblOvA = Ui.text(ctx, "Непрозрачность (30..255):", 12f, Ui.TEXT_DIM)
+        val etOvA = Ui.editNumber(ctx, cfg.overlayAlpha.toString())
+        if (cfg.isWidget) {
+            box.addView(lblOvHdr); box.addView(lblOvW); box.addView(etOvW)
+            box.addView(lblOvH); box.addView(etOvH); box.addView(lblOvA); box.addView(etOvA)
+        }
+
+        fun updateVis(t: String) {
+            val isScalar = t in listOf("numeric", "bar", "digital", "arc_graph")
+            val isGraph = t in listOf("digital", "arc_graph")
+            val isLamp = t == "lamp"
+            val isTruck = t == "truck"
+            val isTrip = t == "trip"
+            val isSpecial = t in listOf("accel", "steer", "gear")
+
+            lblSig.visibility = if (isScalar || isLamp) View.VISIBLE else View.GONE
+            spinner.visibility = if (isScalar || isLamp) View.VISIBLE else View.GONE
+            cbFlipH.visibility = if (isSpecial) View.VISIBLE else View.GONE
+            cbFlipV.visibility = if (isSpecial) View.VISIBLE else View.GONE
+
+            lblMin.visibility = if (isScalar) View.VISIBLE else View.GONE
+            etMin.visibility = if (isScalar) View.VISIBLE else View.GONE
+            lblMax.visibility = if (isScalar) View.VISIBLE else View.GONE
+            etMax.visibility = if (isScalar) View.VISIBLE else View.GONE
+            cbAutoScale.visibility = if (isGraph) View.VISIBLE else View.GONE
+            cbShowGraph.visibility = if (t == "digital") View.VISIBLE else View.GONE
+            lblScale.visibility = if (isScalar) View.VISIBLE else View.GONE
+            etScale.visibility = if (isScalar) View.VISIBLE else View.GONE
+            lblOffset.visibility = if (isScalar) View.VISIBLE else View.GONE
+            etOffset.visibility = if (isScalar) View.VISIBLE else View.GONE
+            lblConv.visibility = if (isScalar) View.VISIBLE else View.GONE
+            spConv.visibility = if (isScalar) View.VISIBLE else View.GONE
+            lblFuelSpd.visibility = if (isScalar) View.VISIBLE else View.GONE
+            etFuelSpd.visibility = if (isScalar) View.VISIBLE else View.GONE
+            lblDec.visibility = if (isScalar) View.VISIBLE else View.GONE
+            etDec.visibility = if (isScalar) View.VISIBLE else View.GONE
+            lblUnit.visibility = if (isScalar) View.VISIBLE else View.GONE
+            etUnit.visibility = if (isScalar) View.VISIBLE else View.GONE
+
+            val lv = if (isLamp) View.VISIBLE else View.GONE
+            lblLampIcon.visibility = lv; spLampIcon.visibility = lv; cbHideLabel.visibility = lv
+            lblThresh.visibility = lv; etThresh.visibility = lv
+            btnPickOn.visibility = lv; tvOn.visibility = lv; btnPickOff.visibility = lv; tvOff.visibility = lv; btnClearIcons.visibility = lv
+
+            val tv = if (isTruck) View.VISIBLE else View.GONE
+            lblTank.visibility = tv; etTank.visibility = tv; lblThr1.visibility = tv; etThr1.visibility = tv
+            lblThr2.visibility = tv; etThr2.visibility = tv; lblThr3.visibility = tv; etThr3.visibility = tv
+            lblThr23.visibility = tv; etThr23.visibility = tv
+
+            val trv = if (isTrip) View.VISIBLE else View.GONE
+            tripCbs.forEach { it.visibility = trv }
+            cbTripConfirm.visibility = trv
+        }
+        updateVis(types[spType.selectedItemPosition])
+
+        spType.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val t = types[pos]
+                updateVis(t)
+                if (t in listOf("numeric", "bar", "digital", "arc_graph", "lamp")) {
+                    currentSignals = signalsFor(t)
+                    spinner.adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, currentSignals.map { "${it.title} (${it.id})" })
+                    val idx = currentSignals.indexOfFirst { it.id == cfg.signalId }.coerceAtLeast(0)
+                    if (idx in currentSignals.indices) spinner.setSelection(idx)
+                }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+
+        val dlg = AlertDialog.Builder(ctx, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(if (cfg.isWidget) "Настройка виджета" else "Настройка прибора")
+            .setView(ScrollView(ctx).apply { addView(box) })
+            .setPositiveButton("Сохранить") { _, _ ->
+                val t = types[spType.selectedItemPosition]
+                cfg.gaugeType = t
+                val customTitle = etTitle.text.toString().trim()
+                if (t in listOf("numeric", "bar", "digital", "arc_graph", "lamp")) {
+                    val sel = currentSignals.getOrNull(spinner.selectedItemPosition)
+                    if (sel != null) {
+                        cfg.signalId = sel.id
+                        cfg.unit = sel.unit
+                        cfg.title = customTitle.ifEmpty { sel.title }
+                    }
+                } else {
+                    cfg.title = customTitle.ifEmpty { cfg.title }
+                }
+
+                cfg.accentColor = COLOR_VALUES[spAccent.selectedItemPosition.coerceIn(COLOR_VALUES.indices)]
+                cfg.secondaryColor = COLOR_VALUES[spSecondary.selectedItemPosition.coerceIn(COLOR_VALUES.indices)]
+
+                if (!cfg.isWidget) {
+                    val newWf = (etWf.text.toString().toFloatOrNull() ?: cfg.widthFactor).coerceIn(0.15f, 4.0f)
+                    if (kotlin.math.abs(newWf - cfg.widthFactor) > 0.01f) cfg.widthFactor = newWf
+                }
+
+                cfg.minVal = etMin.text.toString().toFloatOrNull() ?: cfg.minVal
+                cfg.maxVal = etMax.text.toString().toFloatOrNull() ?: cfg.maxVal
+                cfg.graphAutoScale = cbAutoScale.isChecked
+cfg.showGraph = cbShowGraph.isChecked
+cfg.displayScale = etScale.text.toString().toFloatOrNull() ?: cfg.displayScale
+cfg.displayOffset = etOffset.text.toString().toFloatOrNull() ?: cfg.displayOffset
+cfg.conversionType = convTypes[spConv.selectedItemPosition.coerceIn(convTypes.indices)]
+val sw = etFuelSpd.text.toString().toFloatOrNull()
+if (sw != null && sw in 1f..80f) settings.fuelSwitchSpeedKmh = sw
+cfg.decimals = (etDec.text.toString().toIntOrNull() ?: cfg.decimals).coerceIn(0, 4)
+cfg.displayUnit = etUnit.text.toString()
+cfg.flipH = cbFlipH.isChecked
+cfg.flipV = cbFlipV.isChecked
+if (t == "lamp") {
+val ip = spLampIcon.selectedItemPosition
+cfg.lampIcon = if (ip <= 0) "" else iconList[ip]
+cfg.hideLabel = cbHideLabel.isChecked
+cfg.lampOnValue = etThresh.text.toString().toFloatOrNull() ?: 1f
+}
+if (t == "truck") {
+cfg.tankCount = (etTank.text.toString().toIntOrNull() ?: 2).coerceIn(1, 2)
+cfg.thr1 = etThr1.text.toString().toFloatOrNull() ?: 8800f
+cfg.thr2 = etThr2.text.toString().toFloatOrNull() ?: 10000f
+cfg.thr3 = etThr3.text.toString().toFloatOrNull() ?: 9000f
+cfg.thr23 = etThr23.text.toString().toFloatOrNull() ?: 15000f
+}
+if (t == "trip") {
+var mask = 0
+for (i in 0..7) if (tripCbs[i].isChecked) mask = mask or (1 shl i)
+cfg.tripFieldsMask = mask
+cfg.tripConfirmReset = cbTripConfirm.isChecked
+}
+if (cfg.isWidget) {
+cfg.overlayEnabled = true
+cfg.overlayWidthPx = (etOvW.text.toString().toIntOrNull() ?: 260).coerceIn(60, 1600)
+cfg.overlaySizePx = (etOvH.text.toString().toIntOrNull() ?: 200).coerceIn(60, 1000)
+cfg.overlayAlpha = (etOvA.text.toString().toIntOrNull() ?: 210).coerceIn(30, 255)
+}
+app.gaugeStore.upsert(cfg)
+app.gaugeStore.save()
+app.overlayManager.syncWidgets()
+onSaved()
+}
+.setNeutralButton("Удалить") { _, _ ->
+app.gaugeStore.remove(cfg.id)
+app.overlayManager.syncWidgets()
+onSaved()
+}
+.setNegativeButton("Отмена", null)
+.create()
+if (fromOverlay) {
+dlg.window?.setType(
+if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+)
+}
+dlg.show()
+}
+}

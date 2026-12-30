@@ -1,0 +1,127 @@
+package com.scania.gauges
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.util.AttributeSet
+import android.view.View
+import kotlin.math.abs
+import kotlin.math.min
+
+class LampGaugeView @JvmOverloads constructor(
+    context: Context, attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    var config: GaugeConfig? = null
+    var value: Float? = null
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bmpRect = RectF()
+
+    private var cachedOnPath: String = ""
+    private var cachedOnBmp: Bitmap? = null
+    private var cachedOffPath: String = ""
+    private var cachedOffBmp: Bitmap? = null
+
+    private val offColor = 0xFF4A4A4A.toInt()
+    private val COL_RED = 0xFFFF2A2A.toInt()
+    private val COL_AMBER = 0xFFFFA000.toInt()
+    private val COL_GREEN = 0xFF7CFF00.toInt()
+    private val COL_BLUE = 0xFF2979FF.toInt()
+
+    override fun onDraw(canvas: Canvas) {
+        val cfg = config ?: return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val cx = w / 2f
+
+        drawPanel(canvas, w, h)
+
+        val isOn = value?.let { abs(it - cfg.lampOnValue) < 0.01f } ?: false
+        val customPath = if (isOn) cfg.customIconOnPath else cfg.customIconOffPath
+        val bmp = loadBitmap(customPath, isOn)
+
+        val showLabel = !cfg.hideLabel && cfg.title.isNotEmpty()
+        val iconSize = if (showLabel) min(w, h) * 0.58f else min(w, h) * 0.78f
+        val iconCy = if (showLabel) h * 0.43f else h * 0.50f
+
+        if (bmp != null) {
+            val half = iconSize / 2f
+            bmpRect.set(cx - half, iconCy - half, cx + half, iconCy + half)
+            paint.alpha = if (!isOn && cfg.customIconOffPath.isEmpty()) 90 else 255
+            canvas.drawBitmap(bmp, null, bmpRect, paint)
+            paint.alpha = 255
+        } else {
+            val iconName = resolveIcon(cfg)
+            val onColor = colorFor(iconName)
+            val color = if (isOn) onColor else offColor
+            LampIcons.draw(canvas, cx, iconCy, iconSize, iconName, color, paint, textPaint)
+        }
+
+        if (showLabel) {
+            val iconName = resolveIcon(cfg)
+            val onColor = colorFor(iconName)
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.color = if (isOn) onColor else Ui.TEXT_DIM
+            textPaint.textSize = h * 0.115f
+            textPaint.isFakeBoldText = isOn
+            canvas.drawText(cfg.title, cx, h - h * 0.06f, textPaint)
+        }
+    }
+
+    private fun loadBitmap(path: String, isOn: Boolean): Bitmap? {
+        if (path.isEmpty()) return null
+        if (isOn) {
+            if (path != cachedOnPath) {
+                cachedOnPath = path
+                cachedOnBmp = try { BitmapFactory.decodeFile(path) } catch (_: Exception) { null }
+            }
+            return cachedOnBmp
+        } else {
+            if (path != cachedOffPath) {
+                cachedOffPath = path
+                cachedOffBmp = try { BitmapFactory.decodeFile(path) } catch (_: Exception) { null }
+            }
+            return cachedOffBmp
+        }
+    }
+
+    private fun resolveIcon(cfg: GaugeConfig): String {
+        if (cfg.lampIcon.isNotEmpty()) return cfg.lampIcon
+        if (cfg.signalId.startsWith("tts.")) return cfg.signalId.substringAfter("tts.")
+        return when {
+            cfg.signalId.contains("brk") -> "park_brake"
+            cfg.signalId.contains("pos") -> "position_lights"
+            cfg.signalId.contains("drl") -> "drl"
+            cfg.signalId.contains("dipped") -> "headlights"
+            cfg.signalId.contains("main") -> "high_beam"
+            cfg.signalId.contains("reverse") -> "reverse"
+            else -> "generic"
+        }
+    }
+
+    private fun colorFor(icon: String): Int = when (icon) {
+        "cab_tilt", "brake_fault", "brake_fluid_plain", "stop_warning",
+        "park_brake", "parking_brake", "seatbelt",
+        "coolant_hot", "coolant_temp", "oil_pressure" -> COL_RED
+        "high_beam", "main_beam", "coolant_cold" -> COL_BLUE
+        "turn_left_truck", "turn_right_truck", "turn_left_trailer", "turn_right_trailer",
+        "eco_roll_auto", "turn_left", "turn_right", "drl", "retarder",
+        "position_lights", "headlights" -> COL_GREEN
+        else -> COL_AMBER
+    }
+
+    private fun drawPanel(canvas: Canvas, w: Float, h: Float) {
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFF141414.toInt()
+        canvas.drawRoundRect(0f, 0f, w, h, 16f, 16f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.color = 0xFF2A2A2A.toInt()
+        paint.strokeWidth = 2f
+        canvas.drawRoundRect(0f, 0f, w, h, 16f, 16f, paint)
+    }
+}

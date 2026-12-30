@@ -31,29 +31,34 @@ class EspSerialClient {
     }
 
     private fun readLoop() {
-        val buf = ByteArray(256)
-        while (running) {
-            try {
-                val n = port?.read(buf, 200) ?: 0
-                for (i in 0 until n) {
-                    val c = (buf[i].toInt() and 0xFF).toChar()
-                    if (c == '\n' || c == '\r') {
-                        if (line.isNotEmpty()) {
-                            val s = line.toString()
-                            line.setLength(0)
-                            listener?.invoke(s)
-                        }
-                    } else if (line.length < 4096) {
-                        line.append(c)
-                    } else {
+    val buf = ByteArray(256)
+    var errCount = 0
+    while (running) {
+        try {
+            val n = port?.read(buf, 200) ?: 0
+            if (n > 0) errCount = 0
+            for (i in 0 until n) {
+                val c = (buf[i].toInt() and 0xFF).toChar()
+                if (c == '\n' || c == '\r') {
+                    if (line.isNotEmpty()) {
+                        val s = line.toString()
                         line.setLength(0)
+                        listener?.invoke(s)
                     }
+                } else if (line.length < 4096) {
+                    line.append(c)
+                } else {
+                    line.setLength(0)
                 }
-            } catch (_: Exception) {
-                if (!running) break
             }
+        } catch (_: Exception) {
+            if (!running) break
+            errCount++
+            if (errCount > 20) break
+            try { Thread.sleep(50) } catch (_: InterruptedException) {}
         }
     }
+}
 
     fun sendLine(s: String) {
         if (port == null || !running) return

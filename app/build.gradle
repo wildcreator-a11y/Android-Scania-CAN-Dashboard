@@ -3,6 +3,13 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Автоинкремент: на GitHub Actions — номер запуска workflow; локально — минуты эпохи.
+def ghRun = System.getenv("GITHUB_RUN_NUMBER")
+def versionCodeVal = (ghRun != null && !ghRun.isEmpty())
+        ? ghRun.toInteger()
+        : (System.currentTimeMillis() / 60000L).toInt()
+def versionNameVal = "0.3.${versionCodeVal}"
+
 android {
     namespace 'com.scania.gauges'
     compileSdk 35
@@ -11,8 +18,28 @@ android {
         applicationId 'com.scania.gauges'
         minSdk 23
         targetSdk 29
-        versionCode 1
-        versionName '0.2.0'
+        versionCode versionCodeVal
+        versionName versionNameVal
+    }
+
+    signingConfigs {
+        stable {
+            storeFile file("scania.keystore")
+            storePassword "MicrosoftWindows_03"
+            keyAlias "scania"
+            keyPassword "MicrosoftWindows_03"
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+            minifyEnabled false
+        }
+        release {
+            signingConfig signingConfigs.stable
+            minifyEnabled false
+        }
     }
 
     compileOptions {

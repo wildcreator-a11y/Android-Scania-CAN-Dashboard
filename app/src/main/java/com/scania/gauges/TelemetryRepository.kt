@@ -9,10 +9,18 @@ class TelemetryRepository(private val store: SignalStore) {
     private val values = ConcurrentHashMap<String, Float>()
     private val updated = ConcurrentHashMap<String, Long>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private val rawListeners = CopyOnWriteArrayList<(CanFrame) -> Unit>()
     private val decoder = CanDecoder(store)
 
     private var esp: EspSerialClient? = null
     private var can: GsUsbCanClient? = null
+    private var textParser: TextInfoParser? = null
+    private var j1939: J1939Client? = null
+    private var ttsMonitor: TtsMonitorStore? = null
+    @Volatile private var lastEspTx = 0L
+    @Volatile private var lastNotifyMs = 0L
+    @Volatile private var canFrames = 0L
+    @Volatile private var canErrors = 0L
 
     fun attachEsp(client: EspSerialClient) {
         esp = client
@@ -21,21 +29,40 @@ class TelemetryRepository(private val store: SignalStore) {
 
     fun attachCan(client: GsUsbCanClient) {
         can = client
-        client.frameListener = { frame -> decoder.decode(frame, ::put) }
-        client.errorListener = {}
+        client.frameListener = { frame ->
+            canFrames++
+            rawListeners.forEach { it(frame) }
+            textParser?.onFrame(frame)
+            j1939?.onFrame(frame)
+            ttsMonitor?.onFrame(frame)
+            decoder.decode(frame, ::put)
+        }
+        client.errorListener = { canErrors++ }
     }
 
+    fun attachTextParser(p: TextInfoParser) { textParser = p }
+    fun attachJ1939(client: J1939Client) { j1939 = client }
+    fun attachTtsMonitor(m: TtsMonitorStore) { ttsMonitor = m }
+    fun addRawListener(l: (CanFrame) -> Unit) { rawListeners.add(l) }
+    fun removeRawListener(l: (CanFrame) -> Unit) { rawListeners.remove(l) }
+    fun getCanFrames(): Long = canFrames
+    fun getCanErrors(): Long = canErrors
     fun addListener(l: () -> Unit) { listeners.add(l) }
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
 
     fun get(id: String): Float? = values[id]
-    fun ageMs(id: String): Long =
-        updated[id]?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
+    fun ageMs(id: String): Long = updated[id]?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
 
-    private fun put(id: String, value: Float) {
+    fun put(id: String, value: Float) {
+        val def = store.byId(id) ?: return
+        if (!def.enabled) return
         values[id] = value
         updated[id] = System.currentTimeMillis()
-        listeners.forEach { it() }
+        val now = System.currentTimeMillis()
+        if (now - lastNotifyMs >= 50) {
+            lastNotifyMs = now
+            listeners.forEach { it() }
+        }
     }
 
     private fun onEspLine(line: String) {
@@ -47,37 +74,41 @@ class TelemetryRepository(private val store: SignalStore) {
                 val v = o.get(key)
                 if (v !is Number) continue
                 val f = v.toFloat()
-                val def = store.byEspKey(key)
-                put(def?.id ?: "esp.$key", f)
+                val defs = store.byEspKeyAll(key)
+                if (defs.isEmpty()) {
+                    put("esp.$key", f)
+                    continue
+                }
+                for (d in defs) {
+                    if (d.bitLength > 0) {
+                        val rawInt = f.toInt()
+                        val mask = (1 shl d.bitLength) - 1
+                        val extracted = (rawInt shr d.bitStart) and mask
+                        put(d.id, extracted.toFloat())
+                    } else {
+                        put(d.id, f)
+                    }
+                }
             }
         } catch (_: Exception) {}
     }
 
-    private fun first(vararg ids: String): Float? {
-        for (id in ids) {
-            val v = values[id]
-            if (v != null && ageMs(id) < 5000) return v
-        }
-        return null
-    }
-
-    /** Отправляет реальные параметры в ESP строкой TLM:... (прошивку правим вручную). */
-    fun sendOverridesToEsp() {
+    fun sendOverridesToEsp(intervalMs: Int = 200) {
         val client = esp ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastEspTx < intervalMs) return
+        lastEspTx = now
 
-        val spd = first("can.speed", "esp.spd")
-        val rpm = first("can.rpm") ?: run {
-            val eng = first("esp.eng")
-            if (eng != null && eng > 0.5f) 650f else 0f
+        val sb = StringBuilder("TLM:")
+        var count = 0
+        for (def in store.all()) {
+            if (!def.sendToEsp || def.tlmName.isEmpty()) continue
+            val v = values[def.id] ?: continue
+            if (ageMs(def.id) > 5000) continue
+            if (count > 0) sb.append(';')
+            sb.append(def.tlmName).append('=').append(String.format(Locale.US, "%.2f", v))
+            count++
         }
-        val temp = first("can.ambient", "esp.temp")
-        val odo = first("can.odo", "esp.odo")
-
-        val line = String.format(
-            Locale.US,
-            "TLM:spd=%.2f;rpm=%.0f;temp=%.1f;odo=%.1f",
-            spd ?: 0f, rpm, temp ?: 0f, odo ?: 0f
-        )
-        client.sendLine(line)
+        if (count > 0) client.sendLine(sb.toString())
     }
 }
