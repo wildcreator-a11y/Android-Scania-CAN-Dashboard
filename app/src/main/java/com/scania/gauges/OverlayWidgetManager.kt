@@ -26,6 +26,9 @@ class OverlayWidgetManager(private val ctx: Context) {
     private val windows = ConcurrentHashMap<String, Triple<View, WindowManager.LayoutParams, String>>()
     private var eyeView: View? = null
     private var eyeParams: WindowManager.LayoutParams? = null
+    private var nightCurtainView: View? = null
+    @Volatile private var nightWakeUntilMs: Long = 0L
+
 
     @Volatile private var mainScreenVisible = false
     @Volatile private var userWidgetsHidden = false
@@ -63,6 +66,43 @@ class OverlayWidgetManager(private val ctx: Context) {
             }
         }
     }
+
+    fun setNightBlackoutActive(active: Boolean) {
+    handler.post {
+        val now = System.currentTimeMillis()
+        val shouldShow = active && (now >= nightWakeUntilMs) && canDrawOverlays()
+
+        if (shouldShow && nightCurtainView == null) {
+            val curtain = View(ctx).apply {
+                setBackgroundColor(0xFF000000.toInt())
+                setOnClickListener {
+                    nightWakeUntilMs = System.currentTimeMillis() + 15_000L
+                    setNightBlackoutActive(true)
+                }
+            }
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                PixelFormat.OPAQUE
+            )
+            try {
+                wm.addView(curtain, lp)
+                nightCurtainView = curtain
+            } catch (_: Exception) {}
+        } else if (!shouldShow && nightCurtainView != null) {
+            try { wm.removeView(nightCurtainView) } catch (_: Exception) {}
+            nightCurtainView = null
+        }
+      }
+    }
+
+    fun isNightWokenTemporarily(): Boolean = System.currentTimeMillis() < nightWakeUntilMs
+
 
     fun canDrawOverlays(): Boolean =
         if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(ctx) else true
@@ -194,6 +234,9 @@ class OverlayWidgetManager(private val ctx: Context) {
             eyeView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
             eyeView = null
             eyeParams = null
+            nightCurtainView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            nightCurtainView = null
+
             for ((_, pair) in windows) {
                 try { wm.removeView(pair.first) } catch (_: Exception) {}
             }
