@@ -18,6 +18,7 @@ class App : Application() {
     lateinit var canLog: CanLogBuffer
     lateinit var ascRecorder: AscRecorder
     lateinit var location: LocationClient
+    lateinit var mediaTracker: MediaTrackTracker
 
     var esp: EspSerialClient? = null
     var can: GsUsbCanClient? = null
@@ -37,6 +38,7 @@ class App : Application() {
         dtcStore = DtcStore()
         canLog = CanLogBuffer()
         ascRecorder = AscRecorder(this)
+        mediaTracker = MediaTrackTracker(this)
         j1939Client = J1939Client(
             repo = repo,
             dtcStore = dtcStore,
@@ -68,4 +70,3 @@ class App : Application() {
         return ok
     }
 }
-
