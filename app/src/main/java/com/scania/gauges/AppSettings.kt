@@ -86,4 +86,26 @@ class AppSettings(ctx: Context) {
         1000 -> 6
         else -> 24
     }
+    var nightModeActionEnabled: Boolean
+        get() = prefs.getBoolean("night_mode_action_enabled", true)
+        set(v) = prefs.edit().putBoolean("night_mode_action_enabled", v).apply()
+
+    var nightBlackoutEnabled: Boolean
+        get() = prefs.getBoolean("night_blackout_enabled", true)
+        set(v) = prefs.edit().putBoolean("night_blackout_enabled", v).apply()
+
+    var autoStartOnBoot: Boolean
+        get() = prefs.getBoolean("auto_start_boot", true)
+        set(v) = prefs.edit().putBoolean("auto_start_boot", v).apply()
+
+    var autoOpenUiOnBoot: Boolean
+        get() = prefs.getBoolean("auto_open_ui_boot", false)
+        set(v) = prefs.edit().putBoolean("auto_open_ui_boot", v).apply()
+
+    fun minBrightnessRaw(): Int {
+        val map = brightnessMap()
+        if (map.isEmpty()) return 20
+        return (map[2] ?: map.values.minOrNull() ?: 20).coerceIn(1, 255)
+    }
+
 }
