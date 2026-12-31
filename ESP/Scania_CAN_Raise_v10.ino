@@ -892,9 +892,10 @@ void appendJsonEscaped(String& dst, const char* src) {
 }
 
 void setupWebApi() {
-  server.on("/api/status", HTTP_GET, []() {
-    String json;
-    json.reserve(2400);
+    server.on("/api/status", HTTP_GET, []() {
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, "application/json", "");
+
     char hdr[1100];
     snprintf(hdr, sizeof(hdr),
       "{\"ign\":%d,\"eng\":%d,\"spd\":%d,\"night\":%d,\"p_acc\":%d,\"p_ill\":%d,\"p_rev\":%d,"
@@ -915,28 +916,31 @@ void setupWebApi() {
       canSniff.enabled ? 1 : 0, canSniff.count, (unsigned long)canSniff.dropped, canSniff.filterMode, canSniff.filterStr,
       (unsigned long)usbInsp.txtRxCount, (unsigned long)usbInsp.tlmRxCount, (unsigned long)usbInsp.badFormatCount,
       aus4SourceCode, aus4Volume32, aus4TrackNumber, aus4TrackTimeSec, aus4Title, aus4Artist);
-    json += hdr;
+    server.sendContent(hdr);
 
-    json += "\"raw_txt\":\"";
-    appendJsonEscaped(json, usbInsp.lastRawTxt);
-    json += "\",\"raw_tlm\":\"";
-    appendJsonEscaped(json, usbInsp.lastRawTlm);
-    json += "\",\"rcmds\":[";
+    String tmp;
+    tmp.reserve(256);
+    tmp = "\"raw_txt\":\"";
+    appendJsonEscaped(tmp, usbInsp.lastRawTxt);
+    tmp += "\",\"raw_tlm\":\"";
+    appendJsonEscaped(tmp, usbInsp.lastRawTlm);
+    tmp += "\",\"rcmds\":[";
+    server.sendContent(tmp);
 
     bool first = true;
+    char item[160];
     for (int i = 0; i < RAISE_CMD_SLOTS; i++) {
       if (!raiseCmdTable[i].used) continue;
-      if (!first) json += ",";
-      first = false;
-      char item[140];
-      snprintf(item, sizeof(item), "{\"dir\":\"%s\",\"cmd\":\"%02X\",\"unh\":%d,\"cnt\":%lu,\"hex\":\"%s\"}",
+      snprintf(item, sizeof(item), "%s{\"dir\":\"%s\",\"cmd\":\"%02X\",\"unh\":%d,\"cnt\":%lu,\"hex\":\"%s\"}",
+        first ? "" : ",",
         raiseCmdTable[i].isTx ? "TX" : "RX", raiseCmdTable[i].cmd,
         raiseCmdTable[i].unhandled ? 1 : 0, (unsigned long)raiseCmdTable[i].count,
         raiseCmdTable[i].lastHex);
-      json += item;
+      first = false;
+      server.sendContent(item);
     }
-    json += "]}";
-    server.send(200, "application/json", json);
+    server.sendContent("]}");
+    server.sendContent("");
   });
 
   server.on("/api/ctrl", HTTP_GET, []() {
