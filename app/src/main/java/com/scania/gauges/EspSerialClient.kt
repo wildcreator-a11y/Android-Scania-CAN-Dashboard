@@ -95,7 +95,6 @@ class EspSerialClient {
         try {
             p.write((s + "\n").toByteArray(Charsets.UTF_8), 200)
         } catch (_: Exception) {
-            // При ошибке записи помечаем соединение разорванным, чтобы сервис переподключил порт
             running = false
         }
     }

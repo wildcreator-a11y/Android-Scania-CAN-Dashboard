@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -24,11 +23,11 @@ class OverlayWidgetManager(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val windows = ConcurrentHashMap<String, Triple<View, WindowManager.LayoutParams, String>>()
+
     private var eyeView: View? = null
     private var eyeParams: WindowManager.LayoutParams? = null
     private var nightCurtainView: View? = null
     @Volatile private var nightWakeUntilMs: Long = 0L
-
 
     @Volatile private var mainScreenVisible = false
     @Volatile private var userWidgetsHidden = false
@@ -67,7 +66,7 @@ class OverlayWidgetManager(private val ctx: Context) {
         }
     }
 
-        fun setNightBlackoutActive(active: Boolean) {
+    fun setNightBlackoutActive(active: Boolean) {
         handler.post {
             val now = System.currentTimeMillis()
             val shouldShow = active && (now >= nightWakeUntilMs) && canDrawOverlays()
@@ -81,7 +80,6 @@ class OverlayWidgetManager(private val ctx: Context) {
                             nightWakeUntilMs = System.currentTimeMillis() + 15_000L
                             try { wm.removeView(v) } catch (_: Exception) {}
                             nightCurtainView = null
-                            // Сразу поднимаем подсветку до минимума при касании
                             app.brightness.setBrightnessRaw(app.settings.minBrightnessRaw())
                         }
                         true
@@ -109,9 +107,7 @@ class OverlayWidgetManager(private val ctx: Context) {
         }
     }
 
-
     fun isNightWokenTemporarily(): Boolean = System.currentTimeMillis() < nightWakeUntilMs
-
 
     fun canDrawOverlays(): Boolean =
         if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(ctx) else true
@@ -145,7 +141,6 @@ class OverlayWidgetManager(private val ctx: Context) {
                 val wPx = if (cfg.overlayWidthPx > 0) cfg.overlayWidthPx.coerceIn(60, 1600)
                           else (hPx * wf).toInt().coerceAtLeast(60)
 
-                // Если тип виджета изменился — удаляем старую View и создаём новую
                 if (existing != null && existing.third != cfg.gaugeType) {
                     try { wm.removeView(existing.first) } catch (_: Exception) {}
                     windows.remove(cfg.id)
@@ -183,9 +178,9 @@ class OverlayWidgetManager(private val ctx: Context) {
                     }
                 }
             }
-
         }
     }
+
     private fun syncEyeWidget() {
         val enabled = app.settings.eyeWidgetEnabled
         if (!enabled) {
@@ -234,18 +229,21 @@ class OverlayWidgetManager(private val ctx: Context) {
             for ((id, pair) in windows) {
                 val cfg = app.gaugeStore.byId(id) ?: continue
                 DashboardView.bindGaugeData(pair.first, cfg, app)
+                if (pair.first is OverweightView) {
+                    val ow = pair.first as OverweightView
+                    pair.first.visibility = if (ow.isOverloaded()) View.VISIBLE else View.GONE
+                }
             }
         }
     }
 
     fun removeAll() {
         handler.post {
+            nightCurtainView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            nightCurtainView = null
             eyeView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
             eyeView = null
             eyeParams = null
-            nightCurtainView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-            nightCurtainView = null
-
             for ((_, pair) in windows) {
                 try { wm.removeView(pair.first) } catch (_: Exception) {}
             }
@@ -263,6 +261,7 @@ class OverlayWidgetManager(private val ctx: Context) {
         "arc_graph" -> ArcGraphGaugeView(ctx).apply { gaugeId = cfg.id }
         "truck" -> TruckGaugeView(ctx).apply { config = cfg }
         "pneumatic" -> PneumaticGaugeView(ctx).apply { config = cfg }
+        "overweight" -> OverweightView(ctx).apply { config = cfg }
         "trip" -> TripComputerView(ctx).apply {
             config = cfg
             onResetRequested = { id -> app.tripStore.resetTrip(id); refreshValues() }
@@ -342,86 +341,81 @@ class OverlayWidgetManager(private val ctx: Context) {
     }
 
     private fun attachEyeTouchHandler(view: EyeButtonView, params: WindowManager.LayoutParams) {
-        view.setOnTouchListener(object : View.OnTouchListener {
-            private var initX = 0; private var initY = 0
-            private var downX = 0f; private var downY = 0f
-            private var dragging = false
-            private val longPress = Runnable { dragging = true }
-
-            override fun onTouch(v: View, e: MotionEvent): Boolean {
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        initX = params.x; initY = params.y
-                        downX = e.rawX; downY = e.rawY
-                        dragging = false
-                        handler.postDelayed(longPress, 400)
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = e.rawX - downX
-                        val dy = e.rawY - downY
-                        if (dragging) {
-                            params.x = initX + dx.toInt()
-                            params.y = initY + dy.toInt()
-                            try { wm.updateViewLayout(v, params) } catch (_: Exception) {}
-                        } else if (abs(dx) > 16 || abs(dy) > 16) {
-                            handler.removeCallbacks(longPress)
-                        }
-                        return true
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        handler.removeCallbacks(longPress)
-                        if (dragging) {
-                            app.settings.eyeWidgetX = params.x
-                            app.settings.eyeWidgetY = params.y
-                        } else {
-                            userWidgetsHidden = !userWidgetsHidden
-                            view.closed = userWidgetsHidden
-                            view.invalidate()
-                            updateVisibility()
-                        }
-                        dragging = false
-                        return true
-                    }
-                    MotionEvent.ACTION_CANCEL -> {
-                        handler.removeCallbacks(longPress)
-                        dragging = false
-                        return true
-                    }
-                }
-                return false
-            }
-        })
-    }
-
-    private class EyeButtonView(ctx: Context) : View(ctx) {
-        var closed = false
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val eyePath = Path()
-
-        override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat(); val h = height.toFloat()
-            val cx = w / 2f; val cy = h / 2f
-            paint.style = Paint.Style.FILL
-            paint.color = 0xCC141820.toInt()
-            canvas.drawCircle(cx, cy, w * 0.46f, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2.5f
-            paint.color = if (closed) 0xFF9E9E9E.toInt() else 0xFF7CFF00.toInt()
-            canvas.drawCircle(cx, cy, w * 0.46f, paint)
-
-            val ew = w * 0.30f; val eh = h * 0.18f
-            eyePath.reset()
-            eyePath.moveTo(cx - ew, cy)
-            eyePath.quadTo(cx, cy - eh * 1.4f, cx + ew, cy)
-            eyePath.quadTo(cx, cy + eh * 1.4f, cx - ew, cy)
-            eyePath.close()
-            canvas.drawPath(eyePath, paint)
-
-            if (!closed) {
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(cx, cy, w * 0.09f, paint)
-            } else {
+view.setOnTouchListener(object : View.OnTouchListener {
+private var initX = 0; private var initY = 0
+private var downX = 0f; private var downY = 0f
+private var dragging = false
+private val longPress = Runnable { dragging = true }
+override fun onTouch(v: View, e: MotionEvent): Boolean {
+when (e.actionMasked) {
+MotionEvent.ACTION_DOWN -> {
+initX = params.x; initY = params.y
+downX = e.rawX; downY = e.rawY
+dragging = false
+handler.postDelayed(longPress, 400)
+return true
+}
+MotionEvent.ACTION_MOVE -> {
+val dx = e.rawX - downX
+val dy = e.rawY - downY
+if (dragging) {
+params.x = initX + dx.toInt()
+params.y = initY + dy.toInt()
+try { wm.updateViewLayout(v, params) } catch (_: Exception) {}
+} else if (abs(dx) > 16 || abs(dy) > 16) {
+handler.removeCallbacks(longPress)
+}
+return true
+}
+MotionEvent.ACTION_UP -> {
+handler.removeCallbacks(longPress)
+if (dragging) {
+app.settings.eyeWidgetX = params.x
+app.settings.eyeWidgetY = params.y
+} else {
+userWidgetsHidden = !userWidgetsHidden
+view.closed = userWidgetsHidden
+view.invalidate()
+updateVisibility()
+}
+dragging = false
+return true
+}
+MotionEvent.ACTION_CANCEL -> {
+handler.removeCallbacks(longPress)
+dragging = false
+return true
+}
+}
+return false
+}
+})
+}
+private class EyeButtonView(ctx: Context) : View(ctx) {
+var closed = false
+private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val eyePath = Path()
+override fun onDraw(canvas: Canvas) {
+val w = width.toFloat(); val h = height.toFloat()
+val cx = w / 2f; val cy = h / 2f
+paint.style = Paint.Style.FILL
+paint.color = 0xCC141820.toInt()
+canvas.drawCircle(cx, cy, w * 0.46f, paint)
+paint.style = Paint.Style.STROKE
+paint.strokeWidth = 2.5f
+paint.color = if (closed) 0xFF9E9E9E.toInt() else 0xFF7CFF00.toInt()
+canvas.drawCircle(cx, cy, w * 0.46f, paint)
+val ew = w * 0.30f; val eh = h * 0.18f
+eyePath.reset()
+eyePath.moveTo(cx - ew, cy)
+eyePath.quadTo(cx, cy - eh * 1.4f, cx + ew, cy)
+eyePath.quadTo(cx, cy + eh * 1.4f, cx - ew, cy)
+eyePath.close()
+canvas.drawPath(eyePath, paint)
+if (!closed) {
+paint.style = Paint.Style.FILL
+canvas.drawCircle(cx, cy, w * 0.09f, paint)
+} else {
 canvas.drawLine(cx - ew * 0.85f, cy + eh, cx + ew * 0.85f, cy - eh, paint)
 }
 }

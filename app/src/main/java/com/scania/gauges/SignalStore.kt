@@ -25,7 +25,7 @@ class SignalStore(ctx: Context) {
         } else {
             autoMigrate()
         }
-	ensureVirtualSignals()
+        ensureVirtualSignals()
         rebuildIndexes()
     }
 
@@ -133,7 +133,7 @@ class SignalStore(ctx: Context) {
     }
 
     private fun createDefaults() {
-        addEsp("esp.ign", "Зажигание", "ign", "", "SLOW")
+        addEsp("esp.ign", "Зажигание", "ign", "", "EVENT")
         addEsp("esp.eng", "Двигатель работает", "eng", "", "SLOW")
         addEsp("esp.spd", "Скорость ESP", "spd", "км/ч", "FAST")
         addEsp("esp.cc", "Круиз-задание ESP", "cc", "км/ч", "SLOW")
@@ -144,7 +144,8 @@ class SignalStore(ctx: Context) {
         addEsp("esp.ax2", "Ось 3 ESP", "ax2", "кг", "SLOW")
         addEsp("esp.odo", "Одометр ESP", "odo", "км", "SLOW")
         addEsp("esp.trip", "Суточный пробег", "trip", "км", "SLOW")
-        addEsp("esp.ill_pct", "Яркость ILL", "ill_pct", "%", "SLOW")
+        addEsp("esp.ill_pct", "Яркость ILL", "ill_pct", "%", "FAST")
+        addEsp("esp.night", "Режим Ночь ESP", "night", "", "EVENT")
         addEsp("esp.acc", "Выход ACC", "acc", "", "EVENT")
         addEsp("esp.ill", "Выход ILL", "ill", "", "EVENT")
         addEsp("esp.rev", "Выход REV", "rev", "", "EVENT")
@@ -152,7 +153,6 @@ class SignalStore(ctx: Context) {
         addEsp("esp.lmask", "Маска света (ESP)", "lmask", "маска", "EVENT")
         addEsp("esp.ped_b", "Педаль тормоза ESP", "ped_b", "", "EVENT")
         addEsp("esp.ped_c", "Педаль сцепления ESP", "ped_c", "", "EVENT")
-	addEsp("esp.night", "Режим Ночь ESP", "night", "", "EVENT")
 
         addCan("can.rpm", "Обороты двигателя", 0x0CF00400, 3, 2, true, 0.125f, 0f, "об/мин", "FAST", "rpm", true)
         addCan("can.torque_demand", "Запрошенный момент", 0x0CF00400, 1, 1, true, 1f, -125f, "%", "FAST")
@@ -183,9 +183,9 @@ class SignalStore(ctx: Context) {
         addCanSelector("can.ax1", "Ось 2 CAN", 0x18FEEA17, 0, 0x1F, 1, 2, 0.5f, "кг", "SLOW", "ax1")
         addCanSelector("can.ax2", "Ось 3 CAN", 0x18FEEA17, 0, 0x2F, 1, 2, 0.5f, "кг", "SLOW", "ax2")
 
-        addCan("can.gear_selected", "Выбранная передача", 0x18F00503, 0, 1, true, 1f, -125f, "", "SLOW", "gear_sel")
-        addCan("can.gear_current", "Текущая передача", 0x18F00503, 3, 1, true, 1f, -125f, "", "SLOW", "gear_cur")
-        addCan("can.retarder", "Крутящий момент ретардера", 0x18F00029, 1, 1, true, 1f, -125f, "%", "SLOW", "retarder")
+        addCan("can.gear_selected", "Выбранная передача", 0x18F00503, 0, 1, true, 1f, -125f, "", "EVENT", "gear_sel")
+        addCan("can.gear_current", "Текущая передача", 0x18F00503, 3, 1, true, 1f, -125f, "", "EVENT", "gear_cur")
+        addCan("can.retarder", "Крутящий момент ретардера", 0x18F00029, 1, 1, true, 1f, -125f, "%", "FAST", "retarder")
 
         addCan("can.steer_angle", "Угол поворота руля", 0x14F0090B, 0, 2, true, 0.05595f, -1797.66f, "°", "FAST", "steer")
         addCan("can.yaw_rate", "Скорость рыскания", 0x14F0090B, 3, 2, true, 0.0001220703f, -3.92f, "рад/с", "FAST", "yaw")
@@ -202,38 +202,33 @@ class SignalStore(ctx: Context) {
         addTtsLamp("tts.general_warning", "Предупреждение (блок 0x80)", TTS, 0x80, 0x0F, 1, 0)
         addTtsLamp("tts.park_brake", "Ручник / STOP (блок 0x80)", TTS, 0x80, 0x0F, 3, 4)
         addTtsLamp("tts.brake_fault", "Малое давление воздуха (блок 0x80)", TTS, 0x80, 0x0F, 4, 0)
-        addTtsLamp("tts.coolant_cold", "Холодный двигатель / Масло (блок 0x80)", TTS, 0x80, 0x0F, 5, 4)
-        addTtsLamp("tts.high_beam", "Дальний свет (TTS 0xA1)", TTS, 0x01, 0x0F, 0, 5, bitLen = 1)
-        addTtsLamp("tts.air_suspension", "Подвеска вне транс. пол. (TTS 0x82)", TTS, 0x02, 0x0F, 1, 0)
-        addTtsLamp("tts.lift_axle_truck", "Перенос нагрузки на ось (TTS 0x83)", TTS, 0x03, 0x0F, 2, 0)
-	defs.add(SignalDef(id = "gps.altitude", title = "Высота GPS", source = "GPS", unit = "м", updateMode = "SLOW"))
-        defs.add(SignalDef(id = "virt.fuel_l100km", title = "Расход топлива (л/100км)", source = "VIRT", unit = "л/100км", updateMode = "FAST"))
-        defs.add(SignalDef(id = "virt.baro_altitude", title = "Высота (барометр + GPS)", source = "VIRT", unit = "м", updateMode = "SLOW"))
-    }
-
-    private fun addEsp(id: String, title: String, key: String, unit: String, mode: String) {
-        defs.add(SignalDef(id = id, title = title, source = "ESP", espKey = key, unit = unit, updateMode = mode))
-    }
-
-    private fun addEspBit(id: String, title: String, key: String, bitStart: Int, bitLength: Int) {
-        defs.add(SignalDef(id = id, title = title, source = "ESP", espKey = key, bitStart = bitStart, bitLength = bitLength, unit = "", updateMode = "EVENT"))
-    }
-
-    private fun addCan(id: String, title: String, canId: Int, start: Int, len: Int, le: Boolean,
-                       scale: Float, offset: Float, unit: String, mode: String, tlm: String = "", send: Boolean = false) {
-        defs.add(SignalDef(id = id, title = title, source = "CAN", canId = canId, startByte = start, length = len,
-            littleEndian = le, scale = scale, offset = offset, unit = unit, updateMode = mode, tlmName = tlm, sendToEsp = send))
-    }
-
-    private fun addCanSelector(id: String, title: String, canId: Int, selByte: Int, selVal: Int,
-                               start: Int, len: Int, scale: Float, unit: String, mode: String, tlm: String = "") {
-        defs.add(SignalDef(id = id, title = title, source = "CAN", canId = canId, selectorByte = selByte, selectorValue = selVal,
-            startByte = start, length = len, littleEndian = true, scale = scale, unit = unit, updateMode = mode, tlmName = tlm))
-    }
-
-    private fun addTtsLamp(id: String, title: String, canId: Int, block: Int, mask: Int, byte: Int, bit: Int, bitLen: Int = 2) {
-        defs.add(SignalDef(id = id, title = title, source = "CAN", canId = canId,
-            selectorByte = 0, selectorValue = block, selectorMask = mask,
-            startByte = byte, length = 1, bitStart = bit, bitLength = bitLen, updateMode = "EVENT"))
-    }
+addTtsLamp("tts.coolant_cold", "Холодный двигатель / Масло (блок 0x80)", TTS, 0x80, 0x0F, 5, 4)
+addTtsLamp("tts.high_beam", "Дальний свет (TTS 0xA1)", TTS, 0x01, 0x0F, 0, 5, bitLen = 1)
+addTtsLamp("tts.air_suspension", "Подвеска вне транс. пол. (TTS 0x82)", TTS, 0x02, 0x0F, 1, 0)
+addTtsLamp("tts.lift_axle_truck", "Перенос нагрузки на ось (TTS 0x83)", TTS, 0x03, 0x0F, 2, 0)
+defs.add(SignalDef(id = "gps.altitude", title = "Высота GPS", source = "GPS", unit = "м", updateMode = "SLOW"))
+defs.add(SignalDef(id = "virt.fuel_l100km", title = "Расход топлива (л/100км)", source = "VIRT", unit = "л/100км", updateMode = "FAST"))
+defs.add(SignalDef(id = "virt.baro_altitude", title = "Высота (барометр + GPS)", source = "VIRT", unit = "м", updateMode = "SLOW"))
+}
+private fun addEsp(id: String, title: String, key: String, unit: String, mode: String) {
+defs.add(SignalDef(id = id, title = title, source = "ESP", espKey = key, unit = unit, updateMode = mode))
+}
+private fun addEspBit(id: String, title: String, key: String, bitStart: Int, bitLength: Int) {
+defs.add(SignalDef(id = id, title = title, source = "ESP", espKey = key, bitStart = bitStart, bitLength = bitLength, unit = "", updateMode = "EVENT"))
+}
+private fun addCan(id: String, title: String, canId: Int, start: Int, len: Int, le: Boolean,
+scale: Float, offset: Float, unit: String, mode: String, tlm: String = "", send: Boolean = false) {
+defs.add(SignalDef(id = id, title = title, source = "CAN", canId = canId, startByte = start, length = len,
+littleEndian = le, scale = scale, offset = offset, unit = unit, updateMode = mode, tlmName = tlm, sendToEsp = send))
+}
+private fun addCanSelector(id: String, title: String, canId: Int, selByte: Int, selVal: Int,
+start: Int, len: Int, scale: Float, unit: String, mode: String, tlm: String = "") {
+defs.add(SignalDef(id = id, title = title, source = "CAN", canId = canId, selectorByte = selByte, selectorValue = selVal,
+startByte = start, length = len, littleEndian = true, scale = scale, unit = unit, updateMode = mode, tlmName = tlm))
+}
+private fun addTtsLamp(id: String, title: String, canId: Int, block: Int, mask: Int, byte: Int, bit: Int, bitLen: Int = 2) {
+defs.add(SignalDef(id = id, title = title, source = "CAN", canId = canId,
+selectorByte = 0, selectorValue = block, selectorMask = mask,
+startByte = byte, length = 1, bitStart = bit, bitLength = bitLen, updateMode = "EVENT"))
+}
 }

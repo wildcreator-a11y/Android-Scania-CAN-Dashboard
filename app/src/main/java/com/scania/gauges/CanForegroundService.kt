@@ -29,6 +29,7 @@ class CanForegroundService : Service() {
     private var lastIllPercent = -1
     private var lastBrightnessApplyMs = 0L
     private var lastNightState = false
+    private var brightnessBeforeNight = -1
     private var lastUsbCheckMs = 0L
 
     private var cachedGaugeVersion = -1L
@@ -131,7 +132,6 @@ class CanForegroundService : Service() {
             }
         }, "Scania-BgWorker").also { it.start() }
     }
-
     private fun tryAutoConnectUsbBackground(app: App) {
         val settings = app.settings
         if (app.esp != null && !app.esp!!.isRunning()) {
@@ -179,8 +179,6 @@ class CanForegroundService : Service() {
         }
     }
 
-        private var brightnessBeforeNight = -1
-
     private fun applyAutoBrightness(app: App) {
         val ignRaw = app.repo.get("esp.ign") ?: app.repo.get("esp.acc") ?: 0f
         val ignOn = ignRaw > 0.5f
@@ -191,7 +189,6 @@ class CanForegroundService : Service() {
         if (app.settings.nightModeActionEnabled) {
             if (isNight) {
                 if (!lastNightState) {
-                    // Запомнили яркость, которая была до включения ночи
                     brightnessBeforeNight = app.brightness.getBrightnessRaw().coerceAtLeast(30)
                 }
                 lastNightState = true
@@ -208,7 +205,6 @@ class CanForegroundService : Service() {
                 }
                 return
             } else if (lastNightState) {
-                // Вышли из ночного режима -> убираем шторку и возвращаем дневную яркость
                 lastNightState = false
                 app.overlayManager.setNightBlackoutActive(false)
                 val restoreBr = if (brightnessBeforeNight > 0) brightnessBeforeNight else 180
@@ -248,7 +244,6 @@ class CanForegroundService : Service() {
         lastIllPercent = p
         lastBrightnessApplyMs = now
     }
-
 
     override fun onDestroy() {
         workerRunning = false

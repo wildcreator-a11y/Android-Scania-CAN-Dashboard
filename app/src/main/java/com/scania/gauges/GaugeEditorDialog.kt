@@ -2,10 +2,7 @@ package com.scania.gauges
 
 import android.app.AlertDialog
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
@@ -13,6 +10,8 @@ import java.io.File
 import java.util.Locale
 
 object GaugeEditorDialog {
+
+    @Volatile private var isOpen = false
 
     private val COLOR_NAMES = listOf(
         "Зелёный Scania (#7CFF00)", "Белый (#FFFFFF)", "Янтарный (#FFA000)",
@@ -33,16 +32,24 @@ object GaugeEditorDialog {
         onPickIconOff: (() -> Unit)? = null,
         onSaved: () -> Unit
     ) {
+        if (isOpen) return
+        isOpen = true
+
         val app = ctx.applicationContext as App
         val store = app.store
         val settings = app.settings
 
-        val types = listOf("numeric", "bar", "digital", "arc_graph", "accel", "steer", "lamp", "gear", "truck", "pneumatic", "trip")
+        val types = listOf(
+            "numeric", "bar", "digital", "arc_graph",
+            "accel", "steer", "lamp", "gear",
+            "truck", "pneumatic", "trip", "overweight"
+        )
         val typeNames = listOf(
             "Шкала круглая (numeric)", "Барграф (bar)", "Сегментный + график (digital)",
             "Полукруглая шкала + график (arc_graph)", "Ускорения (accel)", "Руль и рыскание (steer)",
             "Лампа / индикатор (lamp)", "Передачи КПП (gear)", "Весовой контроль (truck)",
-            "Пневмосистема 3 контура (pneumatic)", "Трип-компьютер (trip)"
+            "Пневмосистема 3 контура (pneumatic)", "Трип-компьютер (trip)",
+            "Превышение веса — гирька Kg (overweight)"
         )
 
         fun signalsFor(type: String): List<SignalDef> {
@@ -56,7 +63,7 @@ object GaugeEditorDialog {
         }
 
         val iconList = listOf(
-            "(авто)", "park_brake", "brake_fault", "brake_fluid_plain", "stop_warning",
+            "(авто)", "park_brake", "brake_fault", "brake_fluid_plain", "brake_pedal", "stop_warning",
             "cab_tilt", "seatbelt", "coolant_hot", "coolant_cold", "oil_pressure",
             "general_warning", "esp_stability", "lift_axle_trailer", "lift_axle_truck",
             "rear_fog", "diff_lock", "glow_plug", "check_engine", "low_fuel",
@@ -68,7 +75,7 @@ object GaugeEditorDialog {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 20, 40, 24)
-	    setBackgroundColor(0xFF1A1D24.toInt())
+            setBackgroundColor(0xFF1A1D24.toInt())
         }
 
         box.addView(Ui.text(ctx, "Тип прибора:", 12f, Ui.TEXT_DIM))
@@ -94,7 +101,15 @@ object GaugeEditorDialog {
         val etTitle = Ui.edit(ctx, cfg.title)
         box.addView(etTitle)
 
-        // Цвета прибора
+        var lastAutoTitle = cfg.title
+        fun syncAutoTitle(newTitle: String) {
+            val cur = etTitle.text.toString().trim()
+            if (cur.isEmpty() || cur == lastAutoTitle) {
+                etTitle.setText(newTitle)
+            }
+            lastAutoTitle = newTitle
+        }
+
         box.addView(Ui.text(ctx, "Основной цвет (цифры / дуга / шкала):", 12f, Ui.TEXT_DIM))
         val spAccent = Spinner(ctx).apply {
             adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, COLOR_NAMES)
@@ -117,7 +132,6 @@ object GaugeEditorDialog {
         val cbFlipV = CheckBox(ctx).apply { text = "Реверс вперёд↔назад (flipV)"; isChecked = cfg.flipV; setTextColor(Ui.TEXT) }
         box.addView(cbFlipH); box.addView(cbFlipV)
 
-        // Шкалы и графики
         val lblMin = Ui.text(ctx, "Минимум шкалы / графика:", 12f, Ui.TEXT_DIM); box.addView(lblMin)
         val etMin = Ui.editNumber(ctx, cfg.minVal.toString()); box.addView(etMin)
         val lblMax = Ui.text(ctx, "Максимум шкалы / графика:", 12f, Ui.TEXT_DIM); box.addView(lblMax)
@@ -133,7 +147,6 @@ object GaugeEditorDialog {
         }
         box.addView(cbShowGraph)
 
-        // Множитель, смещение и преобразование
         val lblScale = Ui.text(ctx, "Множитель значения (например 0.001 для кг→т):", 12f, Ui.TEXT_DIM); box.addView(lblScale)
         val etScale = Ui.editNumber(ctx, cfg.displayScale.toString()); box.addView(etScale)
         val lblOffset = Ui.text(ctx, "Смещение значения:", 12f, Ui.TEXT_DIM); box.addView(lblOffset)
@@ -150,6 +163,7 @@ object GaugeEditorDialog {
         val lblFuelSpd = Ui.text(ctx, "Скорость перехода с л/ч на л/100км (км/ч):", 12f, Ui.TEXT_DIM)
         val etFuelSpd = Ui.editNumber(ctx, settings.fuelSwitchSpeedKmh.toString())
         box.addView(lblFuelSpd); box.addView(etFuelSpd)
+
         val lblLampIcon = Ui.text(ctx, "Встроенная иконка:", 12f, Ui.TEXT_DIM); box.addView(lblLampIcon)
         val spLampIcon = Spinner(ctx).apply {
             adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, iconList)
@@ -172,23 +186,22 @@ object GaugeEditorDialog {
         if (onPickIconOn != null) {
             box.addView(btnPickOn); box.addView(tvOn); box.addView(btnPickOff); box.addView(tvOff); box.addView(btnClearIcons)
         }
-
         val lblTank = Ui.text(ctx, "Количество баков (1 или 2):", 12f, Ui.TEXT_DIM); box.addView(lblTank)
         val etTank = Ui.editNumber(ctx, cfg.tankCount.toString()); box.addView(etTank)
-        val lblThr1 = Ui.text(ctx, "Порог оси 1 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr1)
+        val lblThr1 = Ui.text(ctx, "Порог оси 1 (кг, 0 = выкл):", 12f, Ui.TEXT_DIM); box.addView(lblThr1)
         val etThr1 = Ui.editNumber(ctx, cfg.thr1.toString()); box.addView(etThr1)
-        val lblThr2 = Ui.text(ctx, "Порог оси 2 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr2)
+        val lblThr2 = Ui.text(ctx, "Порог оси 2 (кг, 0 = выкл):", 12f, Ui.TEXT_DIM); box.addView(lblThr2)
         val etThr2 = Ui.editNumber(ctx, cfg.thr2.toString()); box.addView(etThr2)
-        val lblThr3 = Ui.text(ctx, "Порог оси 3 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr3)
+        val lblThr3 = Ui.text(ctx, "Порог оси 3 (кг, 0 = выкл):", 12f, Ui.TEXT_DIM); box.addView(lblThr3)
         val etThr3 = Ui.editNumber(ctx, cfg.thr3.toString()); box.addView(etThr3)
-        val lblThr23 = Ui.text(ctx, "Порог суммы осей 2+3 (кг):", 12f, Ui.TEXT_DIM); box.addView(lblThr23)
+        val lblThr23 = Ui.text(ctx, "Порог суммы осей 2+3 (кг, 0 = выкл):", 12f, Ui.TEXT_DIM); box.addView(lblThr23)
         val etThr23 = Ui.editNumber(ctx, cfg.thr23.toString()); box.addView(etThr23)
 
         val tripLabels = arrayOf(
             "Пройденное расстояние (км)", "Использованное топливо (л)",
             "Средняя скорость (с учётом остановок)", "Средняя скорость (без остановок)",
             "Топливо на холостом ходу (л)", "Время в движении и на ХХ (ЧЧ:ММ)",
-            "Дата и время последнего сброса","Средний расход топлива (л/100км)"
+            "Дата и время последнего сброса", "Средний расход топлива (л/100км)"
         )
         val tripCbs = Array(8) { idx ->
             CheckBox(ctx).apply {
@@ -208,7 +221,6 @@ object GaugeEditorDialog {
         val lblUnit = Ui.text(ctx, "Единица отображения:", 12f, Ui.TEXT_DIM); box.addView(lblUnit)
         val etUnit = Ui.edit(ctx, cfg.displayUnit); box.addView(etUnit)
 
-        // Размеры и прозрачность виджета (актуально для виджетов поверх окон)
         val lblOvHdr = Ui.text(ctx, "Параметры виджета поверх окон", 15f, Ui.GREEN)
         val lblOvW = Ui.text(ctx, "Ширина виджета (px):", 12f, Ui.TEXT_DIM)
         val etOvW = Ui.editNumber(ctx, (if (cfg.overlayWidthPx > 0) cfg.overlayWidthPx else cfg.overlaySizePx).toString())
@@ -225,7 +237,7 @@ object GaugeEditorDialog {
             val isScalar = t in listOf("numeric", "bar", "digital", "arc_graph")
             val isGraph = t in listOf("digital", "arc_graph")
             val isLamp = t == "lamp"
-            val isTruck = t == "truck"
+            val isAxleThresholds = t == "truck" || t == "overweight"
             val isTrip = t == "trip"
             val isSpecial = t in listOf("accel", "steer", "gear")
 
@@ -258,9 +270,12 @@ object GaugeEditorDialog {
             lblThresh.visibility = lv; etThresh.visibility = lv
             btnPickOn.visibility = lv; tvOn.visibility = lv; btnPickOff.visibility = lv; tvOff.visibility = lv; btnClearIcons.visibility = lv
 
-            val tv = if (isTruck) View.VISIBLE else View.GONE
-            lblTank.visibility = tv; etTank.visibility = tv; lblThr1.visibility = tv; etThr1.visibility = tv
-            lblThr2.visibility = tv; etThr2.visibility = tv; lblThr3.visibility = tv; etThr3.visibility = tv
+            lblTank.visibility = if (t == "truck") View.VISIBLE else View.GONE
+            etTank.visibility = if (t == "truck") View.VISIBLE else View.GONE
+            val tv = if (isAxleThresholds) View.VISIBLE else View.GONE
+            lblThr1.visibility = tv; etThr1.visibility = tv
+            lblThr2.visibility = tv; etThr2.visibility = tv
+            lblThr3.visibility = tv; etThr3.visibility = tv
             lblThr23.visibility = tv; etThr23.visibility = tv
 
             val trv = if (isTrip) View.VISIBLE else View.GONE
@@ -268,6 +283,14 @@ object GaugeEditorDialog {
             cbTripConfirm.visibility = trv
         }
         updateVis(types[spType.selectedItemPosition])
+
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val sel = currentSignals.getOrNull(pos) ?: return
+                syncAutoTitle(sel.title)
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
 
         spType.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
@@ -277,7 +300,22 @@ object GaugeEditorDialog {
                     currentSignals = signalsFor(t)
                     spinner.adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, currentSignals.map { "${it.title} (${it.id})" })
                     val idx = currentSignals.indexOfFirst { it.id == cfg.signalId }.coerceAtLeast(0)
-                    if (idx in currentSignals.indices) spinner.setSelection(idx)
+                    if (idx in currentSignals.indices) {
+                        spinner.setSelection(idx)
+                        syncAutoTitle(currentSignals[idx].title)
+                    }
+                } else {
+                    val specTitle = when (t) {
+                        "accel" -> "Ускорения"
+                        "steer" -> "Руль"
+                        "gear" -> "Передачи"
+                        "truck" -> "Весовой контроль"
+                        "pneumatic" -> "Пневмосистема"
+                        "trip" -> "Трип-компьютер"
+                        "overweight" -> "Превышение веса"
+                        else -> cfg.title
+                    }
+                    syncAutoTitle(specTitle)
                 }
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
@@ -312,10 +350,11 @@ object GaugeEditorDialog {
                 cfg.minVal = etMin.text.toString().toFloatOrNull() ?: cfg.minVal
                 cfg.maxVal = etMax.text.toString().toFloatOrNull() ?: cfg.maxVal
                 cfg.graphAutoScale = cbAutoScale.isChecked
-cfg.showGraph = cbShowGraph.isChecked
-cfg.displayScale = etScale.text.toString().toFloatOrNull() ?: cfg.displayScale
-cfg.displayOffset = etOffset.text.toString().toFloatOrNull() ?: cfg.displayOffset
-cfg.conversionType = convTypes[spConv.selectedItemPosition.coerceIn(convTypes.indices)]
+                cfg.showGraph = cbShowGraph.isChecked
+                cfg.displayScale = etScale.text.toString().toFloatOrNull() ?: cfg.displayScale
+                cfg.displayOffset = etOffset.text.toString().toFloatOrNull() ?: cfg.displayOffset
+                cfg.conversionType = convTypes[spConv.selectedItemPosition.coerceIn(convTypes.indices)]
+
 val sw = etFuelSpd.text.toString().toFloatOrNull()
 if (sw != null && sw in 1f..80f) settings.fuelSwitchSpeedKmh = sw
 cfg.decimals = (etDec.text.toString().toIntOrNull() ?: cfg.decimals).coerceIn(0, 4)
@@ -328,12 +367,12 @@ cfg.lampIcon = if (ip <= 0) "" else iconList[ip]
 cfg.hideLabel = cbHideLabel.isChecked
 cfg.lampOnValue = etThresh.text.toString().toFloatOrNull() ?: 1f
 }
-if (t == "truck") {
+if (t == "truck" || t == "overweight") {
 cfg.tankCount = (etTank.text.toString().toIntOrNull() ?: 2).coerceIn(1, 2)
-cfg.thr1 = etThr1.text.toString().toFloatOrNull() ?: 8800f
-cfg.thr2 = etThr2.text.toString().toFloatOrNull() ?: 10000f
-cfg.thr3 = etThr3.text.toString().toFloatOrNull() ?: 9000f
-cfg.thr23 = etThr23.text.toString().toFloatOrNull() ?: 15000f
+cfg.thr1 = etThr1.text.toString().toFloatOrNull() ?: 0f
+cfg.thr2 = etThr2.text.toString().toFloatOrNull() ?: 0f
+cfg.thr3 = etThr3.text.toString().toFloatOrNull() ?: 0f
+cfg.thr23 = etThr23.text.toString().toFloatOrNull() ?: 0f
 }
 if (t == "trip") {
 var mask = 0
@@ -359,6 +398,7 @@ onSaved()
 }
 .setNegativeButton("Отмена", null)
 .create()
+dlg.setOnDismissListener { isOpen = false }
 if (fromOverlay) {
 dlg.window?.setType(
 if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
