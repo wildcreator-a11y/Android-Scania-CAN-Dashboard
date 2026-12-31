@@ -8,9 +8,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import com.hoho.android.usbserial.driver.UsbSerialProber
 import kotlin.math.abs
 
 class CanForegroundService : Service() {
@@ -26,6 +28,12 @@ class CanForegroundService : Service() {
     private var lastAppliedBrightness = -1
     private var lastIllPercent = -1
     private var lastBrightnessApplyMs = 0L
+    private var lastNightState = false
+    private var lastUsbCheckMs = 0L
+
+    private var cachedGaugeVersion = -1L
+    private var cachedTripIds: List<String> = emptyList()
+    private var cachedScalarGauges: List<GaugeConfig> = emptyList()
 
     override fun onCreate() {
         super.onCreate()
@@ -46,6 +54,8 @@ class CanForegroundService : Service() {
         val app = application as App
         app.location.start()
         app.overlayManager.syncWidgets()
+        app.mediaTracker.start()
+        tryAutoConnectUsbBackground(app)
         startBackgroundLoop(app)
     }
 
@@ -77,25 +87,40 @@ class CanForegroundService : Service() {
         workerThread = Thread({
             while (workerRunning) {
                 try {
+                    val now = System.currentTimeMillis()
+
+                    if (now - lastUsbCheckMs >= 2000L) {
+                        lastUsbCheckMs = now
+                        tryAutoConnectUsbBackground(app)
+                    }
+
                     val swSpd = app.settings.fuelSwitchSpeedKmh
                     app.virtualEngine.onTick(swSpd)
 
-                    val allGauges = app.gaugeStore.all()
-                    val tripIds = allGauges.filter { it.gaugeType == "trip" }.map { it.id }
-                    if (tripIds.isNotEmpty()) {
-                        app.tripStore.updateAll(app.repo, tripIds)
+                    val ver = app.gaugeStore.version
+                    if (ver != cachedGaugeVersion) {
+                        val all = app.gaugeStore.all()
+                        cachedTripIds = all.filter { it.gaugeType == "trip" }.map { it.id }
+                        cachedScalarGauges = all.filter {
+                            it.gaugeType in listOf("numeric", "bar", "digital", "arc_graph") && it.signalId.isNotEmpty()
+                        }
+                        cachedGaugeVersion = ver
                     }
 
-                    for (cfg in allGauges) {
-                        if ((cfg.gaugeType == "digital" && cfg.showGraph) || cfg.gaugeType == "arc_graph") {
-                            val raw = app.repo.get(cfg.signalId)
-                            val dep = if (cfg.conversionDep.isNotEmpty()) app.repo.get(cfg.conversionDep) else null
-                            val conv = cfg.convert(raw, dep, swSpd)
-                            if (conv != null) HistoryStore.record(cfg.id, conv)
-                        }
+                    if (cachedTripIds.isNotEmpty()) {
+                        app.tripStore.updateAll(app.repo, cachedTripIds)
+                    }
+
+                    for (i in cachedScalarGauges.indices) {
+                        val cfg = cachedScalarGauges[i]
+                        val raw = app.repo.get(cfg.signalId) ?: continue
+                        val dep = if (cfg.conversionDep.isNotEmpty()) app.repo.get(cfg.conversionDep) else null
+                        val conv = cfg.convert(raw, dep, swSpd)
+                        if (conv != null) HistoryStore.record(cfg.id, conv, now)
                     }
 
                     app.repo.sendOverridesToEsp(app.settings.espTxIntervalMs)
+                    app.mediaTracker.tick(app.esp)
                     applyAutoBrightness(app)
                     app.overlayManager.refreshValues()
 
@@ -107,7 +132,84 @@ class CanForegroundService : Service() {
         }, "Scania-BgWorker").also { it.start() }
     }
 
+    private fun tryAutoConnectUsbBackground(app: App) {
+        val settings = app.settings
+        if (app.esp != null && !app.esp!!.isRunning()) {
+            app.esp?.close()
+            app.esp = null
+        }
+
+        val needEsp = (app.esp == null && settings.espVendorId >= 0)
+        val needCan = (app.can == null && settings.canEnabled && settings.canVendorId >= 0)
+        if (!needEsp && !needCan) return
+
+        val mgr = getSystemService(Context.USB_SERVICE) as? UsbManager ?: return
+        val devices = mgr.deviceList.values
+
+        if (needEsp) {
+            val dev = devices.firstOrNull {
+                it.vendorId == settings.espVendorId && it.productId == settings.espProductId
+            }
+            if (dev != null && mgr.hasPermission(dev)) {
+                val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(mgr)
+                val drv = drivers.firstOrNull { it.device == dev }
+                if (drv != null) {
+                    val client = EspSerialClient()
+                    if (client.open(mgr, drv)) {
+                        app.esp = client
+                        app.repo.attachEsp(client)
+                    }
+                }
+            }
+        }
+
+        if (needCan) {
+            val dev = devices.firstOrNull {
+                it.vendorId == settings.canVendorId && it.productId == settings.canProductId
+            }
+            if (dev != null && mgr.hasPermission(dev)) {
+                val client = GsUsbCanClient(mgr, settings.canBrp())
+                client.errorListener = {}
+                if (client.open(dev)) {
+                    app.can = client
+                    app.repo.attachCan(client)
+                    app.j1939Client.start()
+                }
+            }
+        }
+    }
+
     private fun applyAutoBrightness(app: App) {
+        val ignRaw = app.repo.get("esp.ign") ?: app.repo.get("esp.acc") ?: 0f
+        val ignOn = ignRaw > 0.5f
+        val nightRaw = app.repo.get("esp.night")
+        val isNight = ignOn && (nightRaw != null && app.repo.ageMs("esp.night") < 5000L && nightRaw > 0.5f)
+
+        if (app.settings.nightModeActionEnabled) {
+            if (isNight) {
+                lastNightState = true
+                val blackout = app.settings.nightBlackoutEnabled
+                app.overlayManager.setNightBlackoutActive(blackout)
+
+                val minBr = app.settings.minBrightnessRaw()
+                val targetBr = if (blackout && !app.overlayManager.isNightWokenTemporarily()) 0 else minBr
+
+                if (lastAppliedBrightness != targetBr) {
+                    app.brightness.setBrightnessRaw(targetBr)
+                    lastAppliedBrightness = targetBr
+                    lastIllPercent = -1
+                }
+                return
+            } else if (lastNightState) {
+                lastNightState = false
+                app.overlayManager.setNightBlackoutActive(false)
+                lastIllPercent = -1
+            }
+        } else if (lastNightState) {
+            lastNightState = false
+            app.overlayManager.setNightBlackoutActive(false)
+        }
+
         if (!app.settings.autoBrightness) return
         val ill = app.repo.get("esp.ill_pct") ?: return
         if (app.repo.ageMs("esp.ill_pct") > 5000) return
@@ -132,7 +234,9 @@ class CanForegroundService : Service() {
     override fun onDestroy() {
         workerRunning = false
         workerThread?.interrupt()
-        (application as App).overlayManager.removeAll()
+        val app = application as App
+        app.mediaTracker.stop()
+        app.overlayManager.removeAll()
         wakeLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }
