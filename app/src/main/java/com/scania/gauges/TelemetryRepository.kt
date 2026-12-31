@@ -53,12 +53,12 @@ class TelemetryRepository(private val store: SignalStore) {
     fun get(id: String): Float? = values[id]
     fun ageMs(id: String): Long = updated[id]?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
 
-    fun put(id: String, value: Float) {
+        fun put(id: String, value: Float) {
         val def = store.byId(id) ?: return
         if (!def.enabled) return
-        values[id] = value
-        updated[id] = System.currentTimeMillis()
         val now = System.currentTimeMillis()
+        values[id] = value
+        updated[id] = now
         if (now - lastNotifyMs >= 50) {
             lastNotifyMs = now
             listeners.forEach { it() }
