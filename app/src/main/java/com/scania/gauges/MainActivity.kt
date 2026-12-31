@@ -36,8 +36,7 @@ class MainActivity : Activity() {
     private lateinit var usb: UsbConnectionManager
     private lateinit var dashboard: DashboardView
     private lateinit var statusView: TextView
-    private lateinit var btnScreen1: Button
-    private lateinit var btnScreen2: Button
+    private val screenBtns = ArrayList<Button>(4)
     private lateinit var btnLayoutMode: Button
     private lateinit var gaugeStore: GaugeStore
     private val handler = Handler(Looper.getMainLooper())
@@ -100,10 +99,12 @@ class MainActivity : Activity() {
         }
         header.addView(statusView)
 
-        btnScreen1 = Ui.button(this, "Экран 1") { switchScreen(0) }
-        btnScreen2 = Ui.button(this, "Экран 2") { switchScreen(1) }
-        header.addView(btnScreen1)
-        header.addView(btnScreen2)
+        screenBtns.clear()
+        for (i in 0..3) {
+            val btn = Ui.button(this, "Экран ${i + 1}") { switchScreen(i) }
+            screenBtns.add(btn)
+            header.addView(btn)
+        }
 
         btnLayoutMode = Ui.button(this, "Разметка") {
             dashboard.editMode = !dashboard.editMode
@@ -138,10 +139,11 @@ class MainActivity : Activity() {
 
     private fun switchScreen(idx: Int) {
         currentScreen = idx
-        btnScreen1.setTextColor(if (idx == 0) Ui.GREEN else Ui.TEXT_DIM)
-        btnScreen2.setTextColor(if (idx == 1) Ui.GREEN else Ui.TEXT_DIM)
+        for (i in screenBtns.indices) {
+            screenBtns[i].setTextColor(if (i == idx) Ui.GREEN else Ui.TEXT_DIM)
+        }
         reloadDashboard()
-	dashboard.refreshAll()
+        dashboard.refreshAll()
     }
 
     private fun reloadDashboard() {
@@ -164,7 +166,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
             app.overlayManager.syncWidgets()
-            Toast.makeText(this, "Виджет добавлен! Он появится поверх окон при сворачивании приложения (двойной тап — настройка)", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Виджет добавлен! Появится поверх окон при сворачивании (двойной тап — настройка)", Toast.LENGTH_LONG).show()
             openEditor(cfg)
         } else {
             reloadDashboard()
@@ -251,13 +253,13 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatus() {
-        val e = if (usb.isEspConnected()) "ESP OK" else "ESP —"
+        val e = if (app.esp?.isRunning() == true) "ESP OK" else "ESP —"
         val c = if (usb.isCanConnected()) "CAN OK" else "CAN —"
         val txt = "$e   $c"
         if (txt != lastStatusText) {
             lastStatusText = txt
             statusView.text = txt
-            statusView.setTextColor(if (usb.isEspConnected() && usb.isCanConnected()) Ui.GREEN else Ui.TEXT_DIM)
+            statusView.setTextColor(if (app.esp?.isRunning() == true && usb.isCanConnected()) Ui.GREEN else Ui.TEXT_DIM)
         }
     }
 }
