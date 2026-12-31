@@ -43,6 +43,7 @@ struct Aus4BamState {
   uint8_t packets = 0;
   uint8_t curPkt = 1;
   unsigned long nextTxMs = 0;
+  unsigned long startMs = 0;
 } static aus4Bam;
 
 // --- Буфер UDS ISO-TP (увеличен до 128 байт под длинные DID 0xFD0D = 75 байт) ---
@@ -261,6 +262,7 @@ inline void aus4StartBam(MCP2515* mcp, uint32_t ecId, uint32_t ebId,
   aus4Bam.packets = (totalBytes + 6) / 7;
   aus4Bam.curPkt = 1;
   aus4Bam.active = true;
+  aus4Bam.startMs = millis();
   aus4Bam.nextTxMs = millis() + 20;
 
   uint8_t bam[8] = {
@@ -277,6 +279,11 @@ inline void aus4StartBam(MCP2515* mcp, uint32_t ecId, uint32_t ebId,
 inline void aus4ServiceBam(MCP2515* mcp) {
   if (!aus4Bam.active || !mcp) return;
   unsigned long now = millis();
+  if (now - aus4Bam.startMs > 250UL) {
+    aus4Bam.active = false;
+    return;
+  }
+
   if ((long)(now - aus4Bam.nextTxMs) < 0) return;
 
   uint8_t dt[8];
