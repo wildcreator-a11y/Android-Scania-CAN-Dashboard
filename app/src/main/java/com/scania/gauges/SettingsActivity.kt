@@ -43,7 +43,7 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, RawDataActivity::class.java))
         })
 
-        root.addView(Ui.text(this, "Виджеты и перенос настроек", 18f, Ui.GREEN))
+        root.addView(Ui.text(this, "Виджеты, автостарт и перенос настроек", 18f, Ui.GREEN))
         root.addView(Ui.button(this, "Разрешить виджеты поверх других окон") {
             if (!app.overlayManager.canDrawOverlays()) {
                 val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
@@ -64,6 +64,26 @@ class SettingsActivity : Activity() {
         }
         root.addView(cbEye)
 
+        val cbAutoBoot = CheckBox(this).apply {
+            text = "Автозапуск фонового сбора CAN и виджетов при включении магнитолы"
+            isChecked = app.settings.autoStartOnBoot
+            setTextColor(Ui.TEXT)
+            setOnCheckedChangeListener { _, checked ->
+                app.settings.autoStartOnBoot = checked
+            }
+        }
+        root.addView(cbAutoBoot)
+
+        val cbAutoUi = CheckBox(this).apply {
+            text = "Открывать экран приборов автоматически при старте магнитолы"
+            isChecked = app.settings.autoOpenUiOnBoot
+            setTextColor(Ui.TEXT)
+            setOnCheckedChangeListener { _, checked ->
+                app.settings.autoOpenUiOnBoot = checked
+            }
+        }
+        root.addView(cbAutoUi)
+
         val backupRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         backupRow.addView(Ui.accentButton(this, "Сохранить бэкап") {
             try {
@@ -75,45 +95,48 @@ class SettingsActivity : Activity() {
         })
         backupRow.addView(Ui.accentButton(this, "Загрузить бэкап") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-addCategory(Intent.CATEGORY_OPENABLE)
-type = "/"
-}
-startActivityForResult(intent, REQ_IMPORT_BACKUP)
-})
-backupRow.addView(Ui.button(this, "Отправить файл") {
-val f = BackupManager.backupFile(app)
-if (!f.exists()) BackupManager.exportAll(app)
-val uri = FileProvider.getUriForFile(this, "com.scania.gauges.fileprovider", f)
-val send = Intent(Intent.ACTION_SEND).apply {
-type = "application/json"
-putExtra(Intent.EXTRA_STREAM, uri)
-addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-}
-startActivity(Intent.createChooser(send, "Поделиться настройками"))
-})
-root.addView(backupRow)
-rootView = Ui.scroll(this, app.settings.backgroundStyle, root)
-setContentView(rootView)
-}
-@Deprecated("Deprecated in Java")
-override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-super.onActivityResult(requestCode, resultCode, data)
-if (requestCode == REQ_IMPORT_BACKUP && resultCode == RESULT_OK) {
-val uri = data?.data ?: return
-try {
-val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return
-if (BackupManager.importFromString(app, text)) {
-Toast.makeText(this, "Настройки успешно восстановлены!", Toast.LENGTH_LONG).show()
-} else {
-Toast.makeText(this, "Неверный формат файла бэкапа", Toast.LENGTH_LONG).show()
-}
-} catch (e: Exception) {
-Toast.makeText(this, "Ошибка чтения: ${e.message}", Toast.LENGTH_LONG).show()
-}
-}
-}
-override fun onResume() {
-super.onResume()
-rootView?.background = Ui.background(this, app.settings.backgroundStyle)
-}
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(intent, REQ_IMPORT_BACKUP)
+        })
+        backupRow.addView(Ui.button(this, "Отправить файл") {
+            val f = BackupManager.backupFile(app)
+            if (!f.exists()) BackupManager.exportAll(app)
+            val uri = FileProvider.getUriForFile(this, "com.scania.gauges.fileprovider", f)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Поделиться настройками"))
+        })
+        root.addView(backupRow)
+
+        rootView = Ui.scroll(this, app.settings.backgroundStyle, root)
+        setContentView(rootView)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_IMPORT_BACKUP && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return
+                if (BackupManager.importFromString(app, text)) {
+                    Toast.makeText(this, "Настройки успешно восстановлены!", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Неверный формат файла бэкапа", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Ошибка чтения: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rootView?.background = Ui.background(this, app.settings.backgroundStyle)
+    }
 }

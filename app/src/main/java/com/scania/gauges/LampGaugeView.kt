@@ -95,6 +95,7 @@ class LampGaugeView @JvmOverloads constructor(
         if (cfg.signalId.startsWith("tts.")) return cfg.signalId.substringAfter("tts.")
         return when {
             cfg.signalId.contains("brk") -> "park_brake"
+            cfg.signalId.contains("ped_b") || cfg.signalId.contains("brake_pedal") -> "brake_pedal"
             cfg.signalId.contains("pos") -> "position_lights"
             cfg.signalId.contains("drl") -> "drl"
             cfg.signalId.contains("dipped") -> "headlights"
@@ -106,7 +107,7 @@ class LampGaugeView @JvmOverloads constructor(
 
     private fun colorFor(icon: String): Int = when (icon) {
         "cab_tilt", "brake_fault", "brake_fluid_plain", "stop_warning",
-        "park_brake", "parking_brake", "seatbelt",
+        "park_brake", "parking_brake", "seatbelt","brake_pedal",
         "coolant_hot", "coolant_temp", "oil_pressure" -> COL_RED
         "high_beam", "main_beam", "coolant_cold" -> COL_BLUE
         "turn_left_truck", "turn_right_truck", "turn_left_trailer", "turn_right_trailer",

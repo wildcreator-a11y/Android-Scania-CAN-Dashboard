@@ -17,6 +17,7 @@ class RawDataActivity : Activity() {
     private var rootView: View? = null
     private lateinit var list: LinearLayout
     private lateinit var diagText: TextView
+    private lateinit var mediaSniffText: TextView
     private val handler = Handler(Looper.getMainLooper())
 
     private val runnable = object : Runnable {
@@ -35,6 +36,22 @@ class RawDataActivity : Activity() {
         root.addView(Ui.text(this, "Сырые данные и диагностика", 22f, Ui.TEXT))
         diagText = Ui.text(this, "", 13f, Ui.TEXT_DIM)
         root.addView(diagText)
+
+        root.addView(Ui.text(this, "Медиа-сниффер (TXT -> ESP32):", 16f, Ui.GREEN))
+        val mediaBtnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        mediaBtnRow.addView(Ui.button(this, "Доступ к уведомлениям") {
+            try { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) } catch (_: Exception) {}
+        })
+        mediaBtnRow.addView(Ui.button(this, "Очистить лог") {
+            app.mediaTracker.clearSniffDump()
+            updateDiag()
+        })
+        root.addView(mediaBtnRow)
+
+        mediaSniffText = Ui.text(this, "", 12f, Ui.TEXT).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        root.addView(mediaSniffText)
 
         val fileRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fileRow.addView(Ui.accentButton(this, "Сохранить DBC") { saveDbc() })
@@ -103,6 +120,7 @@ class RawDataActivity : Activity() {
 
     private fun updateDiag() {
         diagText.text = "CAN кадров: ${app.repo.getCanFrames()}   ошибок: ${app.repo.getCanErrors()}"
+        mediaSniffText.text = "Активно: ${app.mediaTracker.lastSourceDebug}\n${app.mediaTracker.getSniffDump()}"
     }
 
     private fun dumpUsb() {

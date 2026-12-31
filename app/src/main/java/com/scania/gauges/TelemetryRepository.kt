@@ -22,6 +22,10 @@ class TelemetryRepository(private val store: SignalStore) {
     @Volatile private var canFrames = 0L
     @Volatile private var canErrors = 0L
 
+    private var cachedStoreVersion = -1L
+    private var cachedEspTxDefs: List<SignalDef> = emptyList()
+    private val lastSlowTxMs = ConcurrentHashMap<String, Long>()
+
     fun attachEsp(client: EspSerialClient) {
         esp = client
         client.listener = ::onEspLine
@@ -53,7 +57,7 @@ class TelemetryRepository(private val store: SignalStore) {
     fun get(id: String): Float? = values[id]
     fun ageMs(id: String): Long = updated[id]?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
 
-        fun put(id: String, value: Float) {
+    fun put(id: String, value: Float) {
         val def = store.byId(id) ?: return
         if (!def.enabled) return
         val now = System.currentTimeMillis()
@@ -99,12 +103,24 @@ class TelemetryRepository(private val store: SignalStore) {
         if (now - lastEspTx < intervalMs) return
         lastEspTx = now
 
+        if (store.version != cachedStoreVersion) {
+            cachedEspTxDefs = store.all().filter { it.sendToEsp && it.tlmName.isNotEmpty() }
+            cachedStoreVersion = store.version
+        }
+
         val sb = StringBuilder("TLM:")
         var count = 0
-        for (def in store.all()) {
-            if (!def.sendToEsp || def.tlmName.isEmpty()) continue
+        for (i in cachedEspTxDefs.indices) {
+            val def = cachedEspTxDefs[i]
             val v = values[def.id] ?: continue
             if (ageMs(def.id) > 5000) continue
+
+            if (def.updateMode == "SLOW") {
+                val lastTx = lastSlowTxMs[def.id] ?: 0L
+                if (now - lastTx < 1000L) continue
+                lastSlowTxMs[def.id] = now
+            }
+
             if (count > 0) sb.append(';')
             sb.append(def.tlmName).append('=').append(String.format(Locale.US, "%.2f", v))
             count++

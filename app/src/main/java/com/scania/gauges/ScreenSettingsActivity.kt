@@ -37,6 +37,20 @@ class ScreenSettingsActivity : Activity() {
         }
         root.addView(cbAuto)
 
+        val cbNightAction = CheckBox(this).apply {
+            text = "Реагировать на ночной режим Scania (night)"
+            isChecked = settings.nightModeActionEnabled
+            setTextColor(Ui.TEXT)
+        }
+        root.addView(cbNightAction)
+
+        val cbNightBlackout = CheckBox(this).apply {
+            text = "Гасить экран полностью в режиме «Ночь» (тап — 15с на минимуме)"
+            isChecked = settings.nightBlackoutEnabled
+            setTextColor(Ui.TEXT)
+        }
+        root.addView(cbNightBlackout)
+
         root.addView(Ui.text(this, "Scania % → яркость магнитолы (0–255):", 14f, Ui.TEXT_DIM))
         val map = settings.brightnessMap()
         steps.forEach { step ->
@@ -79,6 +93,8 @@ class ScreenSettingsActivity : Activity() {
             }
             settings.saveBrightnessMap(newMap)
             settings.autoBrightness = cbAuto.isChecked
+            settings.nightModeActionEnabled = cbNightAction.isChecked
+            settings.nightBlackoutEnabled = cbNightBlackout.isChecked
             settings.backgroundStyle = bgStyles[spBg.selectedItemPosition]
             finish()
         })

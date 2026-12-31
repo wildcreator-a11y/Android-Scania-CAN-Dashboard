@@ -12,6 +12,7 @@
         android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".App"
@@ -48,7 +49,24 @@
         <activity android:name=".SignalEditorActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".DtcActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".CanConsoleActivity" android:exported="false" android:screenOrientation="landscape" />
+        <receiver
+	    android:name=".BootReceiver"
+	    android:enabled="true"
+	    android:exported="true">
+	    <intent-filter>
+	        <action android:name="android.intent.action.BOOT_COMPLETED" />
+	        <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+	    </intent-filter>
+	</receiver>
 
+	<service
+	    android:name=".MediaNotificationListener"
+	    android:exported="true"
+	    android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+	    <intent-filter>
+	        <action android:name="android.service.notification.NotificationListenerService" />
+	    </intent-filter>
+	</service>
         <service
             android:name=".CanForegroundService"
             android:exported="false"

@@ -17,7 +17,7 @@ class SignalStore(ctx: Context) {
     var version: Long = 0
         private set
 
-    companion object { const val DEFAULTS_REV = 10 }
+    companion object { const val DEFAULTS_REV = 11 }
 
     init {
         if (!load()) {
@@ -152,6 +152,7 @@ class SignalStore(ctx: Context) {
         addEsp("esp.lmask", "Маска света (ESP)", "lmask", "маска", "EVENT")
         addEsp("esp.ped_b", "Педаль тормоза ESP", "ped_b", "", "EVENT")
         addEsp("esp.ped_c", "Педаль сцепления ESP", "ped_c", "", "EVENT")
+	addEsp("esp.night", "Режим Ночь ESP", "night", "", "EVENT")
 
         addCan("can.rpm", "Обороты двигателя", 0x0CF00400, 3, 2, true, 0.125f, 0f, "об/мин", "FAST", "rpm", true)
         addCan("can.torque_demand", "Запрошенный момент", 0x0CF00400, 1, 1, true, 1f, -125f, "%", "FAST")

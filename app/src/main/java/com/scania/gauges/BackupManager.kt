@@ -15,7 +15,7 @@ object BackupManager {
 
     fun exportAll(app: App): File {
         val root = JSONObject()
-        root.put("version", 3)
+        root.put("version", 4)
 
         val st = app.settings
         val sObj = JSONObject().apply {
@@ -27,6 +27,10 @@ object BackupManager {
             put("eye_widget_enabled", st.eyeWidgetEnabled)
             put("eye_widget_x", st.eyeWidgetX); put("eye_widget_y", st.eyeWidgetY)
             put("auto_brightness", st.autoBrightness)
+            put("night_mode_action_enabled", st.nightModeActionEnabled)
+            put("night_blackout_enabled", st.nightBlackoutEnabled)
+            put("auto_start_boot", st.autoStartOnBoot)
+            put("auto_open_ui_boot", st.autoOpenUiOnBoot)
             put("background_style", st.backgroundStyle)
             put("brightness_map", st.brightnessMapRaw)
         }
@@ -64,6 +68,10 @@ object BackupManager {
                 st.eyeWidgetX = s.optInt("eye_widget_x", st.eyeWidgetX)
                 st.eyeWidgetY = s.optInt("eye_widget_y", st.eyeWidgetY)
                 st.autoBrightness = s.optBoolean("auto_brightness", st.autoBrightness)
+                st.nightModeActionEnabled = s.optBoolean("night_mode_action_enabled", st.nightModeActionEnabled)
+                st.nightBlackoutEnabled = s.optBoolean("night_blackout_enabled", st.nightBlackoutEnabled)
+                st.autoStartOnBoot = s.optBoolean("auto_start_boot", st.autoStartOnBoot)
+                st.autoOpenUiOnBoot = s.optBoolean("auto_open_ui_boot", st.autoOpenUiOnBoot)
                 st.backgroundStyle = s.optString("background_style", st.backgroundStyle)
                 st.brightnessMapRaw = s.optString("brightness_map", st.brightnessMapRaw)
             }
@@ -94,4 +102,3 @@ object BackupManager {
         }
     }
 }
-

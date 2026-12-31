@@ -27,6 +27,7 @@ object LampIcons {
             "stop_warning" -> drawStopWarning(canvas, paint, textPaint)
             "brake_fault" -> drawBrakeFaultCircle(canvas, paint)
             "brake_fluid_plain" -> drawBrakeFaultPlain(canvas, paint)
+            "brake_pedal" -> drawBrakePedal(canvas, paint)
             "cab_tilt" -> drawLock(canvas, paint)
             "seatbelt" -> drawSeatbelt(canvas, paint)
             "coolant_hot", "coolant_cold", "coolant_temp" -> drawCoolantTemp(canvas, paint)
@@ -104,6 +105,16 @@ object LampIcons {
         p.style = Paint.Style.FILL
         c.drawCircle(32f, 50f, 3.5f, p)
     }
+
+    // -------- (0) в круге — brake_pedal --------    
+    private fun drawBrakePedal(c: Canvas, p: Paint) {
+	p.style = Paint.Style.STROKE; p.strokeWidth = 4.5f
+        c.drawCircle(32f, 32f, 18f, p)
+        val rect = RectF(8f, 8f, 56f, 56f)
+        c.drawArc(rect, 145f, 70f, false, p)
+        c.drawArc(rect, 325f, 70f, false, p)
+    }
+
 
     // -------- Замок (cab_tilt) --------
     private fun drawLock(c: Canvas, p: Paint) {

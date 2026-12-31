@@ -141,6 +141,7 @@ class MainActivity : Activity() {
         btnScreen1.setTextColor(if (idx == 0) Ui.GREEN else Ui.TEXT_DIM)
         btnScreen2.setTextColor(if (idx == 1) Ui.GREEN else Ui.TEXT_DIM)
         reloadDashboard()
+	dashboard.refreshAll()
     }
 
     private fun reloadDashboard() {
