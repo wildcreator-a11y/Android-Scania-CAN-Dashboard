@@ -179,14 +179,21 @@ class CanForegroundService : Service() {
         }
     }
 
+        private var brightnessBeforeNight = -1
+
     private fun applyAutoBrightness(app: App) {
         val ignRaw = app.repo.get("esp.ign") ?: app.repo.get("esp.acc") ?: 0f
         val ignOn = ignRaw > 0.5f
         val nightRaw = app.repo.get("esp.night")
         val isNight = ignOn && (nightRaw != null && app.repo.ageMs("esp.night") < 5000L && nightRaw > 0.5f)
 
+        // 1. Ночной режим Scania (night = 1 при включенном зажигании/ACC)
         if (app.settings.nightModeActionEnabled) {
             if (isNight) {
+                if (!lastNightState) {
+                    // Запомнили яркость, которая была до включения ночи
+                    brightnessBeforeNight = app.brightness.getBrightnessRaw().coerceAtLeast(30)
+                }
                 lastNightState = true
                 val blackout = app.settings.nightBlackoutEnabled
                 app.overlayManager.setNightBlackoutActive(blackout)
@@ -201,15 +208,26 @@ class CanForegroundService : Service() {
                 }
                 return
             } else if (lastNightState) {
+                // Вышли из ночного режима -> убираем шторку и возвращаем дневную яркость
                 lastNightState = false
                 app.overlayManager.setNightBlackoutActive(false)
+                val restoreBr = if (brightnessBeforeNight > 0) brightnessBeforeNight else 180
+                app.brightness.setBrightnessRaw(restoreBr)
+                lastAppliedBrightness = -1
                 lastIllPercent = -1
+                brightnessBeforeNight = -1
             }
         } else if (lastNightState) {
             lastNightState = false
             app.overlayManager.setNightBlackoutActive(false)
+            val restoreBr = if (brightnessBeforeNight > 0) brightnessBeforeNight else 180
+            app.brightness.setBrightnessRaw(restoreBr)
+            lastAppliedBrightness = -1
+            lastIllPercent = -1
+            brightnessBeforeNight = -1
         }
 
+        // 2. Обычная авто-яркость по ступеням ill_pct (когда night == 0)
         if (!app.settings.autoBrightness) return
         val ill = app.repo.get("esp.ill_pct") ?: return
         if (app.repo.ageMs("esp.ill_pct") > 5000) return
@@ -220,8 +238,8 @@ class CanForegroundService : Service() {
         val step = map.keys.minByOrNull { abs(it - p) } ?: return
         val target = map[step] ?: return
         val now = System.currentTimeMillis()
-        if (now - lastBrightnessApplyMs < 500) return
-        if (lastAppliedBrightness >= 0 && abs(target - lastAppliedBrightness) < 3) {
+        if (now - lastBrightnessApplyMs < 350) return
+        if (lastAppliedBrightness >= 0 && abs(target - lastAppliedBrightness) < 2) {
             lastIllPercent = p
             return
         }
@@ -230,6 +248,7 @@ class CanForegroundService : Service() {
         lastIllPercent = p
         lastBrightnessApplyMs = now
     }
+
 
     override fun onDestroy() {
         workerRunning = false
