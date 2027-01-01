@@ -16,7 +16,7 @@ class DashboardView @JvmOverloads constructor(
 ) : ViewGroup(context, attrs) {
 
     var onGaugeMoved: ((GaugeConfig) -> Unit)? = null
-    var onSwipeScreen: ((Int) -> Unit)? = null (рядом с var onGaugeMoved
+    var onSwipeScreen: ((Int) -> Unit)? = null
     var onGaugeClicked: ((GaugeConfig) -> Unit)? = null
     var onGaugeLongClicked: ((GaugeConfig) -> Unit)? = null
     var onGaugeResized: ((GaugeConfig) -> Unit)? = null
