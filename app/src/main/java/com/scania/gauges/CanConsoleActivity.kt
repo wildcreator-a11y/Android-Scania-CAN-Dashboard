@@ -281,7 +281,7 @@ type = "text/plain"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GR
 private fun doSend() {
 val id = etId.text.toString().trim().replace("0x", "", true).toLongOrNull(16)?.toInt() ?: return
 val clean = etData.text.toString().replace(",", " ").replace("-", " ").trim()
-val bytes = if (clean.isEmpty()) ByteArray(0) else clean.split(Regex("\s+")).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+val bytes = if (clean.isEmpty()) ByteArray(0) else clean.split(Regex("\\s+")).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
 val ok = app.sendRawCan(id, bytes, bytes.size)
 tvStatus.text = "TX ${String.format("%08X", id)} [${bytes.size}] ${if (ok) "OK" else "FAIL"}"
 }
