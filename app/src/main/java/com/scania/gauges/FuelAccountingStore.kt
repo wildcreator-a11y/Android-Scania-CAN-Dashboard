@@ -1,4 +1,4 @@
-	package com.scania.gauges
+package com.scania.gauges
 
 import android.content.Context
 import org.json.JSONObject
@@ -8,10 +8,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-class FuelAccountingView @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null
-) : View(context, attrs) {
-
+class FuelAccountingStore(ctx: Context) {
 
     data class TripAccount(
         var tripStartMs: Long = System.currentTimeMillis(),
@@ -21,14 +18,12 @@ class FuelAccountingView @JvmOverloads constructor(
         var closedDistKm: Double = 0.0,
         var segmentCount: Int = 1,
 
-        // Параметры текущего активного отрезка
         var curCargoTons: Float = 0f,
         var curWinterActive: Boolean = true,
         var curHeaterActive: Boolean = true,
         var curDistKm: Double = 0.0,
         var curActualLiters: Double = 0.0,
 
-        // Для расчета текущего тренда (баланс ~2 мин назад)
         var trendRefBalanceL: Double = 0.0,
         var trendRefTimeMs: Long = System.currentTimeMillis(),
         var currentTrendPositive: Boolean = true
@@ -42,7 +37,6 @@ class FuelAccountingView @JvmOverloads constructor(
 
         fun totalActualLiters(): Double = closedActualLiters + curActualLiters
 
-        /** Положительное значение = экономия (норма > факт), отрицательное = перерасход */
         fun balanceLiters(cfg: GaugeConfig): Double = totalNormLiters(cfg) - totalActualLiters()
 
         fun calcNightsPassed(cfg: GaugeConfig): Int {
@@ -56,8 +50,7 @@ class FuelAccountingView @JvmOverloads constructor(
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
-            val days = ((calNow.timeInMillis - calStart.timeInMillis) / 86_400_000L).toInt().coerceAtLeast(0)
-            return days
+            return ((calNow.timeInMillis - calStart.timeInMillis) / 86_400_000L).toInt().coerceAtLeast(0)
         }
 
         fun toJson(): JSONObject = JSONObject().apply {
@@ -101,7 +94,7 @@ class FuelAccountingView @JvmOverloads constructor(
             fun calcSegmentNorm(cfg: GaugeConfig, distKm: Double, cargoTons: Float, winterOn: Boolean): Double {
                 if (distKm <= 0.0001) return 0.0
                 val base = cfg.accBaseL100.toDouble()
-                val rate = if (cargoTons <= 0.01f) {
+                val rate = if (cargoTons <= 0.05f) {
                     base
                 } else {
                     base + cfg.accSurchargeL100.toDouble() + (cargoTons.toDouble() * cfg.accTonCoeff.toDouble())
@@ -114,7 +107,6 @@ class FuelAccountingView @JvmOverloads constructor(
                 return (distKm / 100.0) * withWinter
             }
 
-            /** Проверка попадания текущей даты в диапазон вида "01.11-31.03" (с переходом через Новый год) */
             fun isDateInRange(rangeStr: String): Boolean {
                 val parts = rangeStr.trim().split("-")
                 if (parts.size != 2) return false
@@ -233,10 +225,11 @@ class FuelAccountingView @JvmOverloads constructor(
 
         if (now - lastSaveMs >= 5000L) {
             lastSaveMs = now
-	for (id in activeIds) saveAccount(id, getAccount(id))
-	}
-	}
-	private fun saveAccount(gaugeId: String, acc: TripAccount) {
-	prefs.edit().putString("acc_$gaugeId", acc.toJson().toString()).apply()
-	}
+            for (id in activeIds) saveAccount(id, getAccount(id))
+        }
+    }
+
+    private fun saveAccount(gaugeId: String, acc: TripAccount) {
+        prefs.edit().putString("acc_$gaugeId", acc.toJson().toString()).apply()
+    }
 }
