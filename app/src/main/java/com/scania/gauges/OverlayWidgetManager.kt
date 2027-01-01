@@ -239,11 +239,14 @@ class OverlayWidgetManager(private val ctx: Context) {
         handler.post {
             for ((id, pair) in windows) {
                 val cfg = app.gaugeStore.byId(id) ?: continue
-                DashboardView.bindGaugeData(pair.first, cfg, app, isEditMode = (eyeMode == 1))
+                DashboardView.bindGaugeData(pair.first, cfg, app)
                 if (pair.first is OverweightView) {
                     val ow = pair.first as OverweightView
+                    ow.isEditMode = (eyeMode == 1)
                     pair.first.visibility = if (eyeMode == 1 || ow.isOverloaded()) View.VISIBLE else View.GONE
+                    ow.invalidate()
                 }
+
             }
         }
     }
