@@ -67,28 +67,28 @@ class DashboardView @JvmOverloads constructor(
         invalidate()
     }
 
-    private fun createView(cfg: GaugeConfig): View {
+        private fun createView(cfg: GaugeConfig): View {
         val app = context.applicationContext as App
         return when (cfg.gaugeType) {
             "accel" -> AccelGaugeView(context)
             "steer" -> SteerGaugeView(context)
             "gear" -> GearGaugeView(context).apply { config = cfg }
-	    "lamp_cluster" -> LampClusterView(context).apply { config = cfg }
             "lamp" -> LampGaugeView(context).apply { config = cfg }
+            "lamp_cluster" -> LampClusterView(context).apply { config = cfg }
             "bar" -> BarGaugeView(context)
             "digital" -> DigitalGaugeView(context).apply { gaugeId = cfg.id }
             "arc_graph" -> ArcGraphGaugeView(context).apply { gaugeId = cfg.id }
             "truck" -> TruckGaugeView(context).apply { config = cfg }
             "pneumatic" -> PneumaticGaugeView(context).apply { config = cfg }
-	    "incline" -> InclinometerView(context).apply { config = cfg }
-	    "fuel_acc" -> FuelAccountingView(context).apply {
-	     config = cfg
-	     onDataChanged = {
- 	         refreshAll()
-	         app.overlayManager.refreshValues()
-	         }
-	    }
-
+            "overweight" -> OverweightView(context).apply { config = cfg }
+            "incline" -> InclinometerView(context).apply { config = cfg }
+            "fuel_acc" -> FuelAccountingView(context).apply {
+                config = cfg
+                onDataChanged = {
+                    refreshAll()
+                    app.overlayManager.refreshValues()
+                }
+            }
             "trip" -> TripComputerView(context).apply {
                 config = cfg
                 onResetRequested = { id ->
@@ -100,6 +100,7 @@ class DashboardView @JvmOverloads constructor(
             else -> GaugeView(context).apply { config = cfg }
         }
     }
+
 
     fun refreshAll() {
         val app = context.applicationContext as App
