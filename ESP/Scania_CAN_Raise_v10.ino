@@ -6,6 +6,8 @@
 #include <Preferences.h>
 #include <math.h>
 #include "aus4_emulator.h"
+#include <Update.h>
+volatile bool otaInProgress = false;
 
 // ============================================================================
 // Scania NTG Bridge & Active Diagnostic Stand (ESP32 + MCP2515 + TWAI)
@@ -1011,6 +1013,30 @@ void setupWebApi() {
     server.send(200, "text/plain", "OK");
   });
 
+    // 5. Обновление прошивки ESP32 по Wi-Fi (.bin файл из Arduino IDE)
+  server.on("/update", HTTP_POST, []() {
+    bool ok = !Update.hasError();
+    server.send(200, "text/plain; charset=utf-8", ok ? "OK! Перезагрузка ESP32..." : "Ошибка обновления!");
+    otaInProgress = false;
+    if (ok) {
+      delay(400);
+      ESP.restart();
+    }
+  }, []() {
+    HTTPUpload& upload = server.upload();
+    if (upload.status == UPLOAD_FILE_START) {
+      otaInProgress = true;
+      Update.begin(UPDATE_SIZE_UNKNOWN);
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+      Update.write(upload.buf, upload.currentSize);
+    } else if (upload.status == UPLOAD_FILE_END) {
+      Update.end(true);
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+      Update.end();
+      otaInProgress = false;
+    }
+  });
+
   server.on("/api/sniff.asc", HTTP_GET, []() {
     server.sendHeader("Content-Disposition", "attachment; filename=\"scania_can_log.asc\"");
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
@@ -1179,6 +1205,13 @@ th,td{border-bottom:1px solid #262b34;padding:4px;text-align:left}
     </div>
     <div class="box">EOBD RX: <span id="e_rx">0</span> | TX: <span id="e_tx">0</span> | Last PID: 0x<span id="e_pid">00</span> | CAN Speed: <span id="c_spd">0</span></div>
   </div>
+    <div class="card">
+    <div class="ct">Обновление прошивки ESP32 (OTA .bin)</div>
+    <form method="POST" action="/update" enctype="multipart/form-data" class="row">
+      <input type="file" name="firmware" accept=".bin" required style="flex:1;color:#d1d5db">
+      <button type="submit" class="btn">Прошить</button>
+    </form>
+  </div>
 </div>
 )HTML";
     static const char PAGE_JS[] PROGMEM = R"JS(
@@ -1310,6 +1343,10 @@ inline void drainScaniaCan() {
 
 void loop() {
 unsigned long now = millis();
+  if (otaInProgress) {
+    server.handleClient();
+    return;
+  }
 drainScaniaCan();
 if (mcp2515 != nullptr) {
 while (mcp2515->readMessage(&canMsgScania) == MCP2515::ERROR_OK) {
