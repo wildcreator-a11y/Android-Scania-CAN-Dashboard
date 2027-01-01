@@ -17,6 +17,8 @@ class LampGaugeView @JvmOverloads constructor(
 
     var config: GaugeConfig? = null
     var value: Float? = null
+    var coolantTempC: Float? = null
+    var coolantTtsState: Float? = null
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -39,11 +41,15 @@ class LampGaugeView @JvmOverloads constructor(
         val h = height.toFloat()
         val cx = w / 2f
 
-        drawPanel(canvas, w, h)
+        if (!cfg.transparentBg) {
+            drawPanel(canvas, w, h)
+        }
 
-        val isOn = value?.let { abs(it - cfg.lampOnValue) < 0.01f } ?: false
-        val customPath = if (isOn) cfg.customIconOnPath else cfg.customIconOffPath
-        val bmp = loadBitmap(customPath, isOn)
+        val iconName = resolveIcon(cfg)
+        val state = evaluateLampState(cfg, iconName)
+
+        val customPath = if (state.isOn) cfg.customIconOnPath else cfg.customIconOffPath
+        val bmp = loadBitmap(customPath, state.isOn)
 
         val showLabel = !cfg.hideLabel && cfg.title.isNotEmpty()
         val iconSize = if (showLabel) min(w, h) * 0.58f else min(w, h) * 0.78f
@@ -52,25 +58,62 @@ class LampGaugeView @JvmOverloads constructor(
         if (bmp != null) {
             val half = iconSize / 2f
             bmpRect.set(cx - half, iconCy - half, cx + half, iconCy + half)
-            paint.alpha = if (!isOn && cfg.customIconOffPath.isEmpty()) 90 else 255
+            paint.alpha = if (!state.isOn && cfg.customIconOffPath.isEmpty()) 90 else 255
             canvas.drawBitmap(bmp, null, bmpRect, paint)
             paint.alpha = 255
         } else {
-            val iconName = resolveIcon(cfg)
-            val onColor = colorFor(iconName)
-            val color = if (isOn) onColor else offColor
-            LampIcons.draw(canvas, cx, iconCy, iconSize, iconName, color, paint, textPaint)
+            LampIcons.draw(canvas, cx, iconCy, iconSize, iconName, state.color, paint, textPaint)
         }
 
         if (showLabel) {
-            val iconName = resolveIcon(cfg)
-            val onColor = colorFor(iconName)
             textPaint.textAlign = Paint.Align.CENTER
-            textPaint.color = if (isOn) onColor else Ui.TEXT_DIM
+            textPaint.color = if (state.isOn) state.labelColor else Ui.TEXT_DIM
             textPaint.textSize = h * 0.115f
-            textPaint.isFakeBoldText = isOn
+            textPaint.isFakeBoldText = state.isOn
             canvas.drawText(cfg.title, cx, h - h * 0.06f, textPaint)
         }
+    }
+
+    private data class LampVisualState(val isOn: Boolean, val color: Int, val labelColor: Int)
+
+    private fun evaluateLampState(cfg: GaugeConfig, iconName: String): LampVisualState {
+        val blinkPhaseOn = ((System.currentTimeMillis() / 350L) % 2L) == 0L
+
+        // 1. Особая логика для низкого уровня топлива (0..3% красная мигающая, 3..6% красная, 6..9% оранжевая)
+        if (iconName == "low_fuel" || cfg.signalId == "can.fuel_level") {
+            val lvl = value ?: return LampVisualState(false, offColor, offColor)
+            return when {
+                lvl in 0.0f..3.0f -> LampVisualState(
+                    isOn = true,
+                    color = if (blinkPhaseOn) COL_RED else offColor,
+                    labelColor = COL_RED
+                )
+                lvl > 3.0f && lvl <= 6.0f -> LampVisualState(true, COL_RED, COL_RED)
+                lvl > 6.0f && lvl <= 9.0f -> LampVisualState(true, COL_AMBER, COL_AMBER)
+                else -> LampVisualState(false, offColor, offColor)
+            }
+        }
+
+        // 2. Комбинированный индикатор температуры ОЖ (учитывает и TTS 0x80 B5, и пороги can.coolant)
+        if (iconName == "coolant_temp" || iconName == "coolant_hot" || iconName == "coolant_cold" ||
+            cfg.signalId == "tts.coolant_state" || cfg.signalId == "can.coolant") {
+            val ttsVal = (if (cfg.signalId == "tts.coolant_state") value else coolantTtsState)?.toInt() ?: 0
+            val tempVal = if (cfg.signalId == "can.coolant") value else coolantTempC
+
+            val isHot = (ttsVal == 1) || (tempVal != null && cfg.coolantHotThr > 0f && tempVal >= cfg.coolantHotThr)
+            val isCold = (ttsVal == 3) || (tempVal != null && cfg.coolantColdThr > -30f && tempVal <= cfg.coolantColdThr)
+
+            return when {
+                isHot -> LampVisualState(true, COL_RED, COL_RED)
+                isCold -> LampVisualState(true, COL_BLUE, COL_BLUE)
+                else -> LampVisualState(false, offColor, offColor)
+            }
+        }
+
+        // 3. Обычная дискретная лампа
+        val isOn = value?.let { abs(it - cfg.lampOnValue) < 0.01f } ?: false
+        val onCol = colorFor(iconName)
+        return LampVisualState(isOn, if (isOn) onCol else offColor, if (isOn) onCol else offColor)
     }
 
     private fun loadBitmap(path: String, isOn: Boolean): Bitmap? {
@@ -92,6 +135,10 @@ class LampGaugeView @JvmOverloads constructor(
 
     private fun resolveIcon(cfg: GaugeConfig): String {
         if (cfg.lampIcon.isNotEmpty()) return cfg.lampIcon
+        if (cfg.signalId == "virt.retarder_on") return "retarder_brake"
+        if (cfg.signalId == "virt.steer_straight") return "steer_straight"
+        if (cfg.signalId == "can.fuel_level") return "low_fuel"
+        if (cfg.signalId == "tts.coolant_state" || cfg.signalId == "can.coolant") return "coolant_temp"
         if (cfg.signalId.startsWith("tts.")) return cfg.signalId.substringAfter("tts.")
         return when {
             cfg.signalId.contains("ped_b") || cfg.signalId.contains("brake_pedal") -> "brake_pedal"
@@ -111,8 +158,8 @@ class LampGaugeView @JvmOverloads constructor(
         "coolant_hot", "coolant_temp", "oil_pressure" -> COL_RED
         "high_beam", "main_beam", "coolant_cold" -> COL_BLUE
         "turn_left_truck", "turn_right_truck", "turn_left_trailer", "turn_right_trailer",
-        "eco_roll_auto", "turn_left", "turn_right", "drl", "retarder",
-        "position_lights", "headlights" -> COL_GREEN
+        "eco_roll_auto", "turn_left", "turn_right", "drl", "retarder", "retarder_brake",
+        "steer_straight", "position_lights", "headlights" -> COL_GREEN
         else -> COL_AMBER
     }
 
@@ -126,3 +173,4 @@ class LampGaugeView @JvmOverloads constructor(
         canvas.drawRoundRect(0f, 0f, w, h, 16f, 16f, paint)
     }
 }
+

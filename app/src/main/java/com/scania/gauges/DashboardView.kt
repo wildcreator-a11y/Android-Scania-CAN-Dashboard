@@ -73,6 +73,7 @@ class DashboardView @JvmOverloads constructor(
             "accel" -> AccelGaugeView(context)
             "steer" -> SteerGaugeView(context)
             "gear" -> GearGaugeView(context).apply { config = cfg }
+	    "lamp_cluster" -> LampClusterView(context).apply { config = cfg }
             "lamp" -> LampGaugeView(context).apply { config = cfg }
             "bar" -> BarGaugeView(context)
             "digital" -> DigitalGaugeView(context).apply { gaugeId = cfg.id }
@@ -137,6 +138,18 @@ class DashboardView @JvmOverloads constructor(
                     child.gaugeId = cfg.id
                     child.update(cfg, converted, cfg.effectiveUnit(base, dep, swSpd), cfg.decimals)
                 }
+		is LampGaugeView -> {
+	  	    child.config = cfg
+		    child.value = repo.get(cfg.signalId)
+		    child.coolantTempC = repo.get("can.coolant")
+		    child.coolantTtsState = repo.get("tts.coolant_state")
+		    child.invalidate()
+		}
+		is LampClusterView -> {
+		    child.config = cfg
+		    child.activeItems = LampClusterView.collectActive(cfg, repo)
+		    child.invalidate()
+		}
 
                 is TruckGaugeView -> {
                     child.config = cfg
@@ -161,11 +174,7 @@ class DashboardView @JvmOverloads constructor(
                     child.tripData = app.tripStore.getTrip(cfg.id)
                     child.invalidate()
                 }
-                is LampGaugeView -> {
-                    child.config = cfg
-                    child.value = repo.get(cfg.signalId)
-                    child.invalidate()
-                }
+                
                 is AccelGaugeView -> {
                     var lat = repo.get("can.lat_accel")
                     var lng = repo.get("can.long_accel")

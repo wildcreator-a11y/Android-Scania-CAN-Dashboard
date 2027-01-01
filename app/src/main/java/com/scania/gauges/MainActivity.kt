@@ -78,7 +78,7 @@ class MainActivity : Activity() {
 
         if (!app.location.hasPermission() && Build.VERSION.SDK_INT >= 23) {
             requestPermissions(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_BACKGROUND_LOCATION),
                 REQ_LOCATION
             )
         } else {

@@ -13,6 +13,8 @@ data class GaugeConfig(
     var widthFactor: Float = 1f,
     var minVal: Float = 0f,
     var maxVal: Float = 100f,
+    var alarmMin: Float = Float.NaN,
+    var alarmMax: Float = Float.NaN,
     var graphAutoScale: Boolean = true,
     var showGraph: Boolean = true,
     var accentColor: Int = 0xFF7CFF00.toInt(),
@@ -24,6 +26,11 @@ data class GaugeConfig(
     var lampIcon: String = "",
     var lampOnValue: Float = 1f,
     var hideLabel: Boolean = false,
+    var transparentBg: Boolean = false,
+    var coolantHotThr: Float = 98f,
+    var coolantColdThr: Float = 55f,
+    var clusterLampsRaw: String = "low_fuel,coolant_temp,tts.seatbelt,tts.park_brake,tts.brake_fault,tts.general_warning",
+    var clusterIntervalSec: Float = 2.0f,
     var customIconOnPath: String = "",
     var customIconOffPath: String = "",
     var decimals: Int = 1,
@@ -68,10 +75,15 @@ data class GaugeConfig(
         put("id", id); put("signalId", signalId); put("screenIndex", screenIndex); put("isWidget", isWidget)
         put("xPx", xPx); put("yPx", yPx); put("sizePx", sizePx); put("widthFactor", widthFactor.toDouble())
         put("minVal", minVal.toDouble()); put("maxVal", maxVal.toDouble())
+        if (!alarmMin.isNaN()) put("alarmMin", alarmMin.toDouble())
+        if (!alarmMax.isNaN()) put("alarmMax", alarmMax.toDouble())
         put("graphAutoScale", graphAutoScale); put("showGraph", showGraph)
         put("accentColor", accentColor); put("secondaryColor", secondaryColor)
         put("title", title); put("unit", unit); put("gaugeType", gaugeType); put("signalId2", signalId2)
         put("lampIcon", lampIcon); put("lampOnValue", lampOnValue.toDouble()); put("hideLabel", hideLabel)
+        put("transparentBg", transparentBg)
+        put("coolantHotThr", coolantHotThr.toDouble()); put("coolantColdThr", coolantColdThr.toDouble())
+        put("clusterLampsRaw", clusterLampsRaw); put("clusterIntervalSec", clusterIntervalSec.toDouble())
         put("customIconOnPath", customIconOnPath); put("customIconOffPath", customIconOffPath)
         put("decimals", decimals); put("displayUnit", displayUnit)
         put("displayScale", displayScale.toDouble()); put("displayOffset", displayOffset.toDouble())
@@ -90,6 +102,8 @@ data class GaugeConfig(
             xPx = o.optInt("xPx", 100), yPx = o.optInt("yPx", 60), sizePx = o.optInt("sizePx", 340),
             widthFactor = o.optDouble("widthFactor", 1.0).toFloat().let { if (it <= 0f) 1f else it },
             minVal = o.optDouble("minVal", 0.0).toFloat(), maxVal = o.optDouble("maxVal", 100.0).toFloat(),
+            alarmMin = if (o.has("alarmMin")) o.optDouble("alarmMin", Double.NaN).toFloat() else Float.NaN,
+            alarmMax = if (o.has("alarmMax")) o.optDouble("alarmMax", Double.NaN).toFloat() else Float.NaN,
             graphAutoScale = o.optBoolean("graphAutoScale", true), showGraph = o.optBoolean("showGraph", true),
             accentColor = o.optInt("accentColor", 0xFF7CFF00.toInt()),
             secondaryColor = o.optInt("secondaryColor", 0xFFE53935.toInt()),
@@ -97,6 +111,11 @@ data class GaugeConfig(
             gaugeType = o.optString("gaugeType", "numeric"), signalId2 = o.optString("signalId2", ""),
             lampIcon = o.optString("lampIcon", ""), lampOnValue = o.optDouble("lampOnValue", 1.0).toFloat(),
             hideLabel = o.optBoolean("hideLabel", false),
+            transparentBg = o.optBoolean("transparentBg", false),
+            coolantHotThr = o.optDouble("coolantHotThr", 98.0).toFloat(),
+            coolantColdThr = o.optDouble("coolantColdThr", 55.0).toFloat(),
+            clusterLampsRaw = o.optString("clusterLampsRaw", "low_fuel,coolant_temp,tts.seatbelt,tts.park_brake,tts.brake_fault,tts.general_warning"),
+            clusterIntervalSec = o.optDouble("clusterIntervalSec", 2.0).toFloat(),
             customIconOnPath = o.optString("customIconOnPath", ""), customIconOffPath = o.optString("customIconOffPath", ""),
             decimals = o.optInt("decimals", 1), displayUnit = o.optString("displayUnit", ""),
             displayScale = o.optDouble("displayScale", 1.0).toFloat(), displayOffset = o.optDouble("displayOffset", 0.0).toFloat(),
@@ -112,4 +131,3 @@ data class GaugeConfig(
         )
     }
 }
-

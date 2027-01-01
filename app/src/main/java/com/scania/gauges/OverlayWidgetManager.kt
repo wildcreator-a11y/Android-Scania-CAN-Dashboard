@@ -275,6 +275,7 @@ class OverlayWidgetManager(private val ctx: Context) {
         "arc_graph" -> ArcGraphGaugeView(ctx).apply { gaugeId = cfg.id }
         "truck" -> TruckGaugeView(ctx).apply { config = cfg }
         "pneumatic" -> PneumaticGaugeView(ctx).apply { config = cfg }
+	"lamp_cluster" -> LampClusterView(ctx).apply { config = cfg }
         "overweight" -> OverweightView(ctx).apply { config = cfg }
         "trip" -> TripComputerView(ctx).apply {
             config = cfg

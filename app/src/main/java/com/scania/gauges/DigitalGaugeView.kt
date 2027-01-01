@@ -49,9 +49,17 @@ class DigitalGaugeView @JvmOverloads constructor(
         invalidate()
     }
 
+    private fun isAlarm(cfg: GaugeConfig, v: Float?): Boolean {
+        if (v == null) return false
+        if (!cfg.alarmMin.isNaN() && v < cfg.alarmMin) return true
+        if (!cfg.alarmMax.isNaN() && v > cfg.alarmMax) return true
+        return false
+    }
+
     override fun onDraw(canvas: Canvas) {
         val cfg = config ?: return
-        val accent = cfg.accentColor
+        val v = targetValue
+        val activeDigitColor = if (isAlarm(cfg, v)) cfg.secondaryColor else cfg.accentColor
         val w = width.toFloat()
         val h = height.toFloat()
         val cx = w / 2f
@@ -64,7 +72,6 @@ class DigitalGaugeView @JvmOverloads constructor(
         paint.strokeWidth = 2f
         canvas.drawRoundRect(0f, 0f, w, h, 14f, 14f, paint)
 
-        val v = targetValue
         val valStr = if (v == null) "----" else String.format(Locale.US, "%.${decimals}f", v)
 
         if (!cfg.showGraph) {
@@ -76,7 +83,7 @@ class DigitalGaugeView @JvmOverloads constructor(
 
             val digitTop = h * 0.23f
             val digitH = h * 0.50f
-            drawSegmented(canvas, valStr, cx, digitTop, digitH, w * 0.88f, accent)
+            drawSegmented(canvas, valStr, cx, digitTop, digitH, w * 0.88f, activeDigitColor)
 
             if (unit.isNotEmpty()) {
                 textPaint.color = 0xFFB0BEC5.toInt()
@@ -94,7 +101,7 @@ class DigitalGaugeView @JvmOverloads constructor(
 
         val digitTop = h * 0.135f
         val digitH = h * 0.28f
-        drawSegmented(canvas, valStr, cx, digitTop, digitH, w * 0.88f, accent)
+        drawSegmented(canvas, valStr, cx, digitTop, digitH, w * 0.88f, activeDigitColor)
 
         if (unit.isNotEmpty()) {
             textPaint.color = 0xFFFFFFFF.toInt()
@@ -107,7 +114,7 @@ class DigitalGaugeView @JvmOverloads constructor(
         val padX = w * 0.045f
         val graphTop = digitTop + digitH + h * 0.12f
         val graphBottom = h - h * 0.04f
-        drawGraph(canvas, cfg, padX, graphTop, w - padX, graphBottom, accent)
+        drawGraph(canvas, cfg, padX, graphTop, w - padX, graphBottom, cfg.accentColor, cfg.secondaryColor)
     }
 
     private fun drawSegmented(canvas: Canvas, text: String, cx: Float, top: Float, areaH: Float, maxW: Float, color: Int) {
@@ -159,7 +166,7 @@ class DigitalGaugeView @JvmOverloads constructor(
         canvas.drawRoundRect(segRect, r, r, segPaint)
     }
 
-    private fun drawGraph(canvas: Canvas, cfg: GaugeConfig, left: Float, top: Float, right: Float, bottom: Float, lineColor: Int) {
+    private fun drawGraph(canvas: Canvas, cfg: GaugeConfig, left: Float, top: Float, right: Float, bottom: Float, lineColor: Int, alarmColor: Int) {
         val gw = right - left
         val gh = bottom - top
         if (gw <= 0f || gh <= 0f) return
@@ -221,14 +228,33 @@ class DigitalGaugeView @JvmOverloads constructor(
         paint.strokeWidth = 2.5f
         canvas.drawPath(graphPath, paint)
 
+        // Отрисовка тревожных участков (где значение вышло за alarmMin / alarmMax) поверх основной линии
+        if (!cfg.alarmMin.isNaN() || !cfg.alarmMax.isNaN()) {
+            paint.color = alarmColor
+            paint.strokeWidth = 3.0f
+            var prevX = 0f
+            var prevY = 0f
+            var prevVal = 0f
+            var hasPrev = false
+            for (p in pts) {
+                if (p.first < start) continue
+                val x = left + ((p.first - start).toFloat() / HistoryStore.WINDOW_MS) * gw
+                val clamped = p.second.coerceIn(minV, maxV)
+                val y = bottom - ((clamped - minV) / rng) * gh
+                if (hasPrev && (isAlarm(cfg, prevVal) || isAlarm(cfg, p.second))) {
+                    canvas.drawLine(prevX, prevY, x, y, paint)
+                }
+                prevX = x; prevY = y; prevVal = p.second; hasPrev = true
+            }
+        }
+
         val dec = decimals.coerceIn(0, 3)
         textPaint.color = 0xFF9E9E9E.toInt()
         textPaint.textSize = gh * 0.16f
         textPaint.isFakeBoldText = false
-        textPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(String.format(Locale.US, "%.${dec}f", minV), left + gw * 0.02f, bottom - gh * 0.06f, textPaint)
-        textPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText(String.format(Locale.US, "%.${dec}f", maxV), right - gw * 0.02f, bottom - gh * 0.06f, textPaint)
-    }
+	textPaint.textAlign = Paint.Align.LEFT
+	canvas.drawText(String.format(Locale.US, "%.${dec}f", minV), left + gw * 0.02f, bottom - gh * 0.06f, textPaint)
+	textPaint.textAlign = Paint.Align.RIGHT
+	canvas.drawText(String.format(Locale.US, "%.${dec}f", maxV), right - gw * 0.02f, bottom - gh * 0.06f, textPaint)
+	}
 }
-

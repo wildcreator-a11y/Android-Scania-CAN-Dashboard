@@ -17,7 +17,7 @@ class SignalStore(ctx: Context) {
     var version: Long = 0
         private set
 
-    companion object { const val DEFAULTS_REV = 11 }
+    companion object { const val DEFAULTS_REV = 12 }
 
     init {
         if (!load()) {
@@ -39,6 +39,16 @@ class SignalStore(ctx: Context) {
             defs.add(SignalDef(id = "virt.baro_altitude", title = "Высота (барометр + GPS)", source = "VIRT", unit = "м", updateMode = "SLOW"))
             added = true
         }
+
+     if (defs.none { it.id == "virt.retarder_on" }) {
+         defs.add(SignalDef(id = "virt.retarder_on", title = "Ретардер активен", source = "VIRT", unit = "", updateMode = "EVENT"))
+         added = true
+     }
+     if (defs.none { it.id == "virt.steer_straight" }) {
+         defs.add(SignalDef(id = "virt.steer_straight", title = "Руль прямо (-3°..+3°)", source = "VIRT", unit = "", updateMode = "EVENT"))
+         added = true
+     }
+
         if (added) save()
     }
 
@@ -65,6 +75,8 @@ class SignalStore(ctx: Context) {
     fun byEspKey(key: String): SignalDef? = byEspKeyMap[key]?.firstOrNull()
     fun byEspKeyAll(key: String): List<SignalDef> = byEspKeyMap[key] ?: emptyList()
     fun byCanId(canId: Int): List<SignalDef> = byCanIdMap[canId] ?: emptyList()
+
+
 
     fun upsert(d: SignalDef) {
         defs.removeAll { it.id == d.id }
@@ -198,17 +210,21 @@ class SignalStore(ctx: Context) {
         addEspBit("esp.light_main", "Дальний свет (ESP)", "lmask", 3, 1)
         addEspBit("esp.light_reverse", "Задний ход (ESP)", "lmask", 4, 1)
 
-        val TTS = 0x18FD7D17
-        addTtsLamp("tts.general_warning", "Предупреждение (блок 0x80)", TTS, 0x80, 0x0F, 1, 0)
-        addTtsLamp("tts.park_brake", "Ручник / STOP (блок 0x80)", TTS, 0x80, 0x0F, 3, 4)
-        addTtsLamp("tts.brake_fault", "Малое давление воздуха (блок 0x80)", TTS, 0x80, 0x0F, 4, 0)
-addTtsLamp("tts.coolant_cold", "Холодный двигатель / Масло (блок 0x80)", TTS, 0x80, 0x0F, 5, 4)
-addTtsLamp("tts.high_beam", "Дальний свет (TTS 0xA1)", TTS, 0x01, 0x0F, 0, 5, bitLen = 1)
-addTtsLamp("tts.air_suspension", "Подвеска вне транс. пол. (TTS 0x82)", TTS, 0x02, 0x0F, 1, 0)
-addTtsLamp("tts.lift_axle_truck", "Перенос нагрузки на ось (TTS 0x83)", TTS, 0x03, 0x0F, 2, 0)
-defs.add(SignalDef(id = "gps.altitude", title = "Высота GPS", source = "GPS", unit = "м", updateMode = "SLOW"))
-defs.add(SignalDef(id = "virt.fuel_l100km", title = "Расход топлива (л/100км)", source = "VIRT", unit = "л/100км", updateMode = "FAST"))
-defs.add(SignalDef(id = "virt.baro_altitude", title = "Высота (барометр + GPS)", source = "VIRT", unit = "м", updateMode = "SLOW"))
+             val TTS = 0x18FD7D17
+     addTtsLamp("tts.general_warning", "Предупреждение (блок 0x80)", TTS, 0x80, 0x0F, 1, 0)
+     addTtsLamp("tts.park_brake", "Ручник установлен (блок 0x80 B3[1:0])", TTS, 0x80, 0x0F, 3, 0)
+     addTtsLamp("tts.brake_fault", "Малое давление воздуха (блок 0x80)", TTS, 0x80, 0x0F, 4, 0)
+     addTtsLamp("tts.coolant_state", "Температура ОЖ TTS (0x80 B5[1:0]: 1=жар, 3=хол)", TTS, 0x80, 0x0F, 5, 0)
+     addTtsLamp("tts.high_beam", "Дальний свет (TTS 0xA1)", TTS, 0x01, 0x0F, 0, 5, bitLen = 1)
+     addTtsLamp("tts.air_suspension", "Подвеска вне транс. пол. (TTS 0x82)", TTS, 0x02, 0x0F, 1, 0)
+     addTtsLamp("tts.lift_axle_truck", "Перенос нагрузки на ось (TTS 0x83)", TTS, 0x03, 0x0F, 2, 0)
+     addTtsLamp("tts.seatbelt", "Ремень не пристегнут (блок 0x83 B2[1:0])", TTS, 0x83, 0x0F, 2, 0)
+
+     defs.add(SignalDef(id = "gps.altitude", title = "Высота GPS", source = "GPS", unit = "м", updateMode = "SLOW"))
+     defs.add(SignalDef(id = "virt.fuel_l100km", title = "Расход топлива (л/100км)", source = "VIRT", unit = "л/100км", updateMode = "FAST"))
+     defs.add(SignalDef(id = "virt.baro_altitude", title = "Высота (барометр + GPS)", source = "VIRT", unit = "м", updateMode = "SLOW"))
+     defs.add(SignalDef(id = "virt.retarder_on", title = "Ретардер активен", source = "VIRT", unit = "", updateMode = "EVENT"))
+     defs.add(SignalDef(id = "virt.steer_straight", title = "Руль прямо (-3°..+3°)", source = "VIRT", unit = "", updateMode = "EVENT"))
 }
 private fun addEsp(id: String, title: String, key: String, unit: String, mode: String) {
 defs.add(SignalDef(id = id, title = title, source = "ESP", espKey = key, unit = unit, updateMode = mode))

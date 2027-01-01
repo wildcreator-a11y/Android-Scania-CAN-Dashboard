@@ -53,6 +53,10 @@ object LampIcons {
             "drl" -> drawDrl(canvas, paint)
             "reverse" -> drawReverse(canvas, paint)
             "generic" -> drawGeneric(canvas, paint)
+	    "retarder_brake" -> drawRetarderBrake(canvas, paint)
+	    "steer_straight" -> drawSteerStraight(canvas, paint)
+	    "ok_badge" -> drawOkBadge(canvas, paint, textPaint)
+
         }
         canvas.restore()
     }
@@ -388,6 +392,58 @@ object LampIcons {
             c.drawCircle(wheelX, 42f, 3f, p)
         }
     }
+
+    // -------- Зеленые тормоза с символом бесконечности (retarder_brake) --------
+    private fun drawRetarderBrake(c: Canvas, p: Paint) {
+        p.style = Paint.Style.STROKE; p.strokeWidth = 4.2f
+        c.drawCircle(32f, 32f, 18f, p)
+        val rect = RectF(8f, 8f, 56f, 56f)
+        c.drawArc(rect, 145f, 70f, false, p)
+        c.drawArc(rect, 325f, 70f, false, p)
+        p.strokeWidth = 3.2f
+        c.drawCircle(25.5f, 32f, 6.2f, p)
+        c.drawCircle(38.5f, 32f, 6.2f, p)
+    }
+
+    // -------- Руль прямо: стилизованный руль + стрелка вверх + встречный треугольник --------
+    private fun drawSteerStraight(c: Canvas, p: Paint) {
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3.8f
+        // Обод руля (смещен вниз, чтобы сверху поместились стрелки)
+        val cy = 38f
+        val r = 18f
+        c.drawCircle(32f, cy, r, p)
+        c.drawCircle(32f, cy, 4.5f, p)
+        // Три спицы руля
+        c.drawLine(32f - r, cy, 32f - 4.5f, cy, p)
+        c.drawLine(32f + 4.5f, cy, 32f + r, cy, p)
+        c.drawLine(32f, cy + 4.5f, 32f, cy + r, p)
+
+        // Стрелка вперед (вверх) над рулем
+        p.strokeWidth = 3.2f
+        c.drawLine(32f, 20f, 32f, 10f, p)
+        c.drawLine(27f, 14f, 32f, 9f, p)
+        c.drawLine(37f, 14f, 32f, 9f, p)
+
+        // Небольшой треугольник ей навстречу (острием вниз сверху)
+        p.style = Paint.Style.FILL
+        val tri = Path().apply {
+            moveTo(32f, 7f)
+            lineTo(27f, 1.5f)
+            lineTo(37f, 1.5f)
+            close()
+        }
+        c.drawPath(tri, p)
+    }
+
+    // -------- Зеленое OK (для пустого блока индикаторов) --------
+    private fun drawOkBadge(c: Canvas, p: Paint, tp: Paint) {
+        p.style = Paint.Style.STROKE; p.strokeWidth = 4f
+        c.drawCircle(32f, 32f, 22f, p)
+        p.style = Paint.Style.FILL
+        tp.textSize = 20f
+        c.drawText("OK", 32f, 39f, tp)
+    }
+
 
     // -------- Legacy --------
     private fun drawPositionLights(c: Canvas, p: Paint) {
