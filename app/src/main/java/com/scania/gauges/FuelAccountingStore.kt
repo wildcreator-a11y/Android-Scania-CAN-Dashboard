@@ -31,7 +31,7 @@ class FuelAccountingStore(ctx: Context) {
         fun totalNormLiters(cfg: GaugeConfig): Double {
             val curNorm = calcSegmentNorm(cfg, curDistKm, curCargoTons, curWinterActive)
             val nights = calcNightsPassed(cfg)
-            val heaterL = if (curHeaterActive && cfg.accHeaterEnabled) nights * cfg.accHeaterLPerNight else 0.0
+	    val heaterL = if (curHeaterActive && cfg.accHeaterEnabled) (nights * cfg.accHeaterLPerNight).toDouble() else 0.0
             return closedNormLiters + curNorm + heaterL
         }
 
