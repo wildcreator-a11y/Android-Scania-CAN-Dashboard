@@ -130,6 +130,11 @@ class MainActivity : Activity() {
         dashboard.onGaugeResized = { cfg -> gaugeStore.upsert(cfg); gaugeStore.save() }
         dashboard.onGaugeClicked = { cfg -> openEditor(cfg) }
         dashboard.onGaugeLongClicked = { cfg -> openEditor(cfg) }
+        dashboard.onSwipeScreen = { delta ->
+            val next = (currentScreen + delta).coerceIn(0, 3)
+            if (next != currentScreen) switchScreen(next)
+        }
+
         root.addView(dashboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
@@ -233,7 +238,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        app.overlayManager.setMainScreenVisible(true)
         usb.autoConnect()
         if (app.location.hasPermission()) app.location.start()
         reloadDashboard()
@@ -244,7 +248,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(refreshRunnable)
-        app.overlayManager.setMainScreenVisible(false)
     }
 
     override fun onDestroy() {

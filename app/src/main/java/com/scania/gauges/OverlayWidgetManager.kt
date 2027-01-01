@@ -30,10 +30,13 @@ class OverlayWidgetManager(private val ctx: Context) {
     @Volatile private var nightWakeUntilMs: Long = 0L
 
     @Volatile private var mainScreenVisible = false
-    @Volatile private var userWidgetsHidden = false
+    // 0 = рабочий режим (перегруз только при срабатывании)
+    // 1 = показать все виджеты (включая неактивный перегруз для редактирования/удаления)
+    // 2 = скрыть все виджеты
+    @Volatile private var eyeMode = 0
     @Volatile private var keyboardVisible = false
 
-    fun setMainScreenVisible(visible: Boolean) {
+    fun setAppScreenVisible(visible: Boolean) {
         mainScreenVisible = visible
         updateVisibility()
     }
@@ -58,10 +61,18 @@ class OverlayWidgetManager(private val ctx: Context) {
             val showEye = !mainScreenVisible && app.settings.eyeWidgetEnabled
             eyeView?.visibility = if (showEye) View.VISIBLE else View.GONE
 
-            val showWidgets = !mainScreenVisible && !userWidgetsHidden && !keyboardVisible
-            val vis = if (showWidgets) View.VISIBLE else View.GONE
+            val hideAll = mainScreenVisible || (eyeMode == 2) || keyboardVisible
             for ((_, pair) in windows) {
-                pair.first.visibility = vis
+                if (hideAll) {
+                    pair.first.visibility = View.GONE
+                } else if (pair.first is OverweightView) {
+                    val ow = pair.first as OverweightView
+                    ow.isEditMode = (eyeMode == 1)
+                    pair.first.visibility = if (eyeMode == 1 || ow.isOverloaded()) View.VISIBLE else View.GONE
+                    ow.invalidate()
+                } else {
+                    pair.first.visibility = View.VISIBLE
+                }
             }
         }
     }
@@ -111,7 +122,6 @@ class OverlayWidgetManager(private val ctx: Context) {
 
     fun canDrawOverlays(): Boolean =
         if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(ctx) else true
-
     fun syncWidgets() {
         handler.post {
             if (!canDrawOverlays()) {
@@ -131,8 +141,7 @@ class OverlayWidgetManager(private val ctx: Context) {
                 }
             }
 
-            val showWidgets = !mainScreenVisible && !userWidgetsHidden && !keyboardVisible
-            val targetVis = if (showWidgets) View.VISIBLE else View.GONE
+            val hideAll = mainScreenVisible || (eyeMode == 2) || keyboardVisible
 
             for (cfg in enabledList) {
                 val existing = windows[cfg.id]
@@ -150,7 +159,7 @@ class OverlayWidgetManager(private val ctx: Context) {
                 if (current == null) {
                     val v = createGaugeView(cfg)
                     v.alpha = (cfg.overlayAlpha.coerceIn(20, 255) / 255f)
-                    v.visibility = targetVis
+                    v.visibility = if (hideAll) View.GONE else View.VISIBLE
                     val params = WindowManager.LayoutParams(
                         wPx, hPx,
                         if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -170,7 +179,6 @@ class OverlayWidgetManager(private val ctx: Context) {
                 } else {
                     val (v, params, _) = current
                     v.alpha = (cfg.overlayAlpha.coerceIn(20, 255) / 255f)
-                    v.visibility = targetVis
                     if (params.width != wPx || params.height != hPx) {
                         params.width = wPx
                         params.height = hPx
@@ -178,6 +186,7 @@ class OverlayWidgetManager(private val ctx: Context) {
                     }
                 }
             }
+            updateVisibility()
         }
     }
 
@@ -193,7 +202,8 @@ class OverlayWidgetManager(private val ctx: Context) {
         if (eyeView == null) {
             val sizePx = (52 * ctx.resources.displayMetrics.density).toInt()
             val v = EyeButtonView(ctx).apply {
-                closed = userWidgetsHidden
+                closed = (eyeMode == 2)
+                showAllMode = (eyeMode == 1)
                 visibility = if (showEye) View.VISIBLE else View.GONE
             }
             val p = WindowManager.LayoutParams(
@@ -216,7 +226,8 @@ class OverlayWidgetManager(private val ctx: Context) {
         } else {
             eyeView?.visibility = if (showEye) View.VISIBLE else View.GONE
             (eyeView as? EyeButtonView)?.apply {
-                closed = userWidgetsHidden
+                closed = (eyeMode == 2)
+                showAllMode = (eyeMode == 1)
                 invalidate()
             }
         }
@@ -224,14 +235,14 @@ class OverlayWidgetManager(private val ctx: Context) {
 
     fun refreshValues() {
         checkKeyboardState()
-        if (windows.isEmpty() || mainScreenVisible || userWidgetsHidden || keyboardVisible) return
+        if (windows.isEmpty() || mainScreenVisible || eyeMode == 2 || keyboardVisible) return
         handler.post {
             for ((id, pair) in windows) {
                 val cfg = app.gaugeStore.byId(id) ?: continue
-                DashboardView.bindGaugeData(pair.first, cfg, app)
+                DashboardView.bindGaugeData(pair.first, cfg, app, isEditMode = (eyeMode == 1))
                 if (pair.first is OverweightView) {
                     val ow = pair.first as OverweightView
-                    pair.first.visibility = if (ow.isOverloaded()) View.VISIBLE else View.GONE
+                    pair.first.visibility = if (eyeMode == 1 || ow.isOverloaded()) View.VISIBLE else View.GONE
                 }
             }
         }
@@ -277,10 +288,19 @@ class OverlayWidgetManager(private val ctx: Context) {
             private var lastTapMs = 0L
             private val longPress = Runnable { dragging = true }
             private val singleTapAction = Runnable {
-                val intent = Intent(ctx, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                if (view is TripComputerView) {
+                    val downEv = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, downX - initX, downY - initY, 0)
+                    val upEv = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, downX - initX, downY - initY, 0)
+                    view.dispatchTouchEvent(downEv)
+                    view.dispatchTouchEvent(upEv)
+                    downEv.recycle()
+                    upEv.recycle()
+                } else {
+                    val intent = Intent(ctx, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    ctx.startActivity(intent)
                 }
-                ctx.startActivity(intent)
             }
 
             override fun onTouch(v: View, e: MotionEvent): Boolean {
@@ -323,24 +343,23 @@ class OverlayWidgetManager(private val ctx: Context) {
                                 }
                             } else {
                                 lastTapMs = now
-                                handler.postDelayed(singleTapAction, 330L)
-                            }
-                        }
-                        dragging = false
-                        return true
-                    }
-                    MotionEvent.ACTION_CANCEL -> {
-                        handler.removeCallbacks(longPress)
-                        dragging = false
-                        return true
-                    }
-                }
-                return false
-            }
-        })
-    }
-
-    private fun attachEyeTouchHandler(view: EyeButtonView, params: WindowManager.LayoutParams) {
+handler.postDelayed(singleTapAction, 330L)
+}
+}
+dragging = false
+return true
+}
+MotionEvent.ACTION_CANCEL -> {
+handler.removeCallbacks(longPress)
+dragging = false
+return true
+}
+}
+return false
+}
+})
+}
+private fun attachEyeTouchHandler(view: EyeButtonView, params: WindowManager.LayoutParams) {
 view.setOnTouchListener(object : View.OnTouchListener {
 private var initX = 0; private var initY = 0
 private var downX = 0f; private var downY = 0f
@@ -373,8 +392,9 @@ if (dragging) {
 app.settings.eyeWidgetX = params.x
 app.settings.eyeWidgetY = params.y
 } else {
-userWidgetsHidden = !userWidgetsHidden
-view.closed = userWidgetsHidden
+eyeMode = (eyeMode + 1) % 3
+view.closed = (eyeMode == 2)
+view.showAllMode = (eyeMode == 1)
 view.invalidate()
 updateVisibility()
 }
@@ -393,6 +413,7 @@ return false
 }
 private class EyeButtonView(ctx: Context) : View(ctx) {
 var closed = false
+var showAllMode = false
 private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 private val eyePath = Path()
 override fun onDraw(canvas: Canvas) {
@@ -403,7 +424,11 @@ paint.color = 0xCC141820.toInt()
 canvas.drawCircle(cx, cy, w * 0.46f, paint)
 paint.style = Paint.Style.STROKE
 paint.strokeWidth = 2.5f
-paint.color = if (closed) 0xFF9E9E9E.toInt() else 0xFF7CFF00.toInt()
+paint.color = when {
+closed -> 0xFF9E9E9E.toInt()
+showAllMode -> 0xFFFFD600.toInt()
+else -> 0xFF7CFF00.toInt()
+}
 canvas.drawCircle(cx, cy, w * 0.46f, paint)
 val ew = w * 0.30f; val eh = h * 0.18f
 eyePath.reset()

@@ -59,6 +59,23 @@ class App : Application() {
             ))
             ascRecorder.onFrame(frame, isTx = false)
         }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var startedCount = 0
+            override fun onActivityStarted(activity: android.app.Activity) {
+                startedCount++
+                overlayManager.setAppScreenVisible(startedCount > 0)
+            }
+            override fun onActivityStopped(activity: android.app.Activity) {
+                startedCount = (startedCount - 1).coerceAtLeast(0)
+                overlayManager.setAppScreenVisible(startedCount > 0)
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+
     }
 
     fun sendRawCan(canId: Int, data: ByteArray, dlc: Int): Boolean {

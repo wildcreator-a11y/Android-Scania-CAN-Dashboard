@@ -16,6 +16,7 @@ class DashboardView @JvmOverloads constructor(
 ) : ViewGroup(context, attrs) {
 
     var onGaugeMoved: ((GaugeConfig) -> Unit)? = null
+    var onSwipeScreen: ((Int) -> Unit)? = null (рядом с var onGaugeMoved
     var onGaugeClicked: ((GaugeConfig) -> Unit)? = null
     var onGaugeLongClicked: ((GaugeConfig) -> Unit)? = null
     var onGaugeResized: ((GaugeConfig) -> Unit)? = null
@@ -249,13 +250,42 @@ class DashboardView @JvmOverloads constructor(
         }
     }
 
+    private var swipeDownX = 0f
+    private var swipeDownY = 0f
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (!editMode) return false
+        if (!editMode) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    swipeDownX = ev.x
+                    swipeDownY = ev.y
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.x - swipeDownX
+                    val dy = ev.y - swipeDownY
+                    if (abs(dx) > gridSizePx && abs(dx) > abs(dy) * 1.5f) {
+                        return true // Перехватываем горизонтальный свайп
+                    }
+                }
+            }
+            return false
+        }
         return ev.actionMasked == MotionEvent.ACTION_DOWN
     }
 
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!editMode) return false
+        if (!editMode) {
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                val dx = event.x - swipeDownX
+                val dy = event.y - swipeDownY
+                if (abs(dx) > gridSizePx * 1.5f && abs(dx) > abs(dy) * 1.4f) {
+                    onSwipeScreen?.invoke(if (dx < 0) 1 else -1)
+                }
+            }
+            return true
+        }
+
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

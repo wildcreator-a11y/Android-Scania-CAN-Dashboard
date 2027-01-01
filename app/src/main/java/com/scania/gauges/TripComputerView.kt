@@ -122,16 +122,25 @@ if (event.actionMasked == MotionEvent.ACTION_DOWN) {
 if (resetBtnRect.contains(event.x, event.y)) return true
 } else if (event.actionMasked == MotionEvent.ACTION_UP) {
 if (resetBtnRect.contains(event.x, event.y)) {
-if (cfg.tripConfirmReset) {
-AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
-.setTitle("Сбросить счётчик?")
-.setMessage("Обнулить показания «${cfg.title.ifEmpty { "Трип" }}»?")
-.setPositiveButton("Сбросить") { _, _ -> onResetRequested?.invoke(cfg.id) }
-.setNegativeButton("Отмена", null)
-.show()
-} else {
-onResetRequested?.invoke(cfg.id)
-}
+                    if (cfg.tripConfirmReset) {
+                        val dlg = AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("Сбросить счётчик?")
+                            .setMessage("Обнулить показания «${cfg.title.ifEmpty { "Трип" }}»?")
+                            .setPositiveButton("Сбросить") { _, _ -> onResetRequested?.invoke(cfg.id) }
+                            .setNegativeButton("Отмена", null)
+                            .create()
+                        if (context !is android.app.Activity) {
+                            dlg.window?.setType(
+                                if (android.os.Build.VERSION.SDK_INT >= 26)
+                                    android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                                else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE
+                            )
+                        }
+                        dlg.show()
+                    } else {
+                        onResetRequested?.invoke(cfg.id)
+                    }
+
 return true
 }
 }
