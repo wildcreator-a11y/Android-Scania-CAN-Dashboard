@@ -69,11 +69,10 @@
 	        <action android:name="android.service.notification.NotificationListenerService" />
 	    </intent-filter>
 	</service>
-	<service>
+	<service
 	    android:name=".CanForegroundService"
 	    android:exported="false"
 	    android:foregroundServiceType="connectedDevice|location" />
-	</service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
