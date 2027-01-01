@@ -1,4 +1,4 @@
-package com.scania.gauges
+	package com.scania.gauges
 
 import android.content.Context
 import org.json.JSONObject
@@ -8,7 +8,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-class FuelAccountingStore(ctx: Context) {
+class FuelAccountingView @JvmOverloads constructor(
+    context: Context, attrs: AttributeSet? = null
+) : View(context, attrs) {
+
 
     data class TripAccount(
         var tripStartMs: Long = System.currentTimeMillis(),
