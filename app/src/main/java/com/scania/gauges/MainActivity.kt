@@ -171,7 +171,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
             app.overlayManager.syncWidgets()
-            Toast.makeText(this, "Виджет добавлен! Появится поверх окон при сворачивании (двойной тап — настройка)", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Виджет добавлен! Появится поверх окон при сворачивании (двойной тап — настройка)", 				Toast.LENGTH_LONG).show()
             openEditor(cfg)
         } else {
             reloadDashboard()

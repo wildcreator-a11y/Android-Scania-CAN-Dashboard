@@ -290,14 +290,30 @@ class OverlayWidgetManager(private val ctx: Context) {
             private var dragging = false
             private var lastTapMs = 0L
             private val longPress = Runnable { dragging = true }
+            
             private val singleTapAction = Runnable {
                 if (view is TripComputerView) {
-                    val downEv = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, downX - initX, downY - initY, 0)
-                    val upEv = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, downX - initX, downY - initY, 0)
-                    view.dispatchTouchEvent(downEv)
-                    view.dispatchTouchEvent(upEv)
-                    downEv.recycle()
-                    upEv.recycle()
+                    val cfg = app.gaugeStore.byId(gaugeId)
+                    if (cfg != null && cfg.tripConfirmReset) {
+                        val dlg = android.app.AlertDialog.Builder(ctx, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("Сбросить счётчик?")
+                            .setMessage("Обнулить показания «${cfg.title.ifEmpty { "Трип" }}»?")
+                            .setPositiveButton("Сбросить") { _, _ ->
+                                app.tripStore.resetTrip(gaugeId)
+                                refreshValues()
+                            }
+                            .setNegativeButton("Отмена", null)
+                            .create()
+                        dlg.window?.setType(
+                            if (Build.VERSION.SDK_INT >= 26)
+                                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+                        )
+                        dlg.show()
+                    } else {
+                        app.tripStore.resetTrip(gaugeId)
+                        refreshValues()
+                    }
                 } else {
                     val intent = Intent(ctx, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -305,6 +321,7 @@ class OverlayWidgetManager(private val ctx: Context) {
                     ctx.startActivity(intent)
                 }
             }
+
 
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.actionMasked) {

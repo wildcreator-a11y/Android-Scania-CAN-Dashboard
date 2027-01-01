@@ -46,6 +46,17 @@ class LocationClient(
         listening = true
     }
 
+	fun ensureActive() {
+	    if (!hasPermission()) return
+	    try {
+	        val last = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+	        if (last != null && last.hasAltitude()) {
+	            onAlt(last.altitude.toFloat())
+	        }
+	    } catch (_: Exception) {}
+	}
+
+
     fun stop() {
         if (!listening) return
         try { lm.removeUpdates(listener) } catch (_: Exception) {}

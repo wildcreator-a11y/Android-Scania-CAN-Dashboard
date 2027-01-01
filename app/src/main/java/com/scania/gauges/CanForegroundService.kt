@@ -93,6 +93,7 @@ class CanForegroundService : Service() {
                     if (now - lastUsbCheckMs >= 2000L) {
                         lastUsbCheckMs = now
                         tryAutoConnectUsbBackground(app)
+			app.location.ensureActive()
                     }
 
                     val swSpd = app.settings.fuelSwitchSpeedKmh
