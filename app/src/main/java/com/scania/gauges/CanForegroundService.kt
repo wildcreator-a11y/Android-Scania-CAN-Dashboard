@@ -34,6 +34,8 @@ class CanForegroundService : Service() {
 
     private var cachedGaugeVersion = -1L
     private var cachedTripIds: List<String> = emptyList()
+    private var cachedFuelAccIds: List<String> = emptyList()
+
     private var cachedScalarGauges: List<GaugeConfig> = emptyList()
 
     override fun onCreate() {
@@ -103,7 +105,10 @@ class CanForegroundService : Service() {
                     if (ver != cachedGaugeVersion) {
                         val all = app.gaugeStore.all()
                         cachedTripIds = all.filter { it.gaugeType == "trip" }.map { it.id }
-                        cachedScalarGauges = all.filter {
+                        cachedFuelAccIds = all.filter { it.gaugeType == "fuel_acc" }.map { it.id }
+			val incCfg = all.firstOrNull { it.gaugeType == "incline" }
+			if (incCfg != null) app.virtualEngine.slopeWindowMeters = incCfg.inclineWindowM
+			cachedScalarGauges = all.filter {
                             it.gaugeType in listOf("numeric", "bar", "digital", "arc_graph") && it.signalId.isNotEmpty()
                         }
                         cachedGaugeVersion = ver
@@ -112,6 +117,11 @@ class CanForegroundService : Service() {
                     if (cachedTripIds.isNotEmpty()) {
                         app.tripStore.updateAll(app.repo, cachedTripIds)
                     }
+
+		    if (cachedFuelAccIds.isNotEmpty()) {
+		    app.fuelAccStore.updateAll(app.repo, app.gaugeStore, cachedFuelAccIds)
+		    }
+
 
                     for (i in cachedScalarGauges.indices) {
                         val cfg = cachedScalarGauges[i]

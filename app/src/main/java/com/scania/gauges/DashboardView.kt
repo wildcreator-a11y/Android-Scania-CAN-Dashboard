@@ -80,6 +80,15 @@ class DashboardView @JvmOverloads constructor(
             "arc_graph" -> ArcGraphGaugeView(context).apply { gaugeId = cfg.id }
             "truck" -> TruckGaugeView(context).apply { config = cfg }
             "pneumatic" -> PneumaticGaugeView(context).apply { config = cfg }
+	    "incline" -> InclinometerView(context).apply { config = cfg }
+	    "fuel_acc" -> FuelAccountingView(context).apply {
+	     config = cfg
+	     onDataChanged = {
+ 	         refreshAll()
+	         app.overlayManager.refreshValues()
+	         }
+	    }
+
             "trip" -> TripComputerView(context).apply {
                 config = cfg
                 onResetRequested = { id ->
@@ -174,6 +183,20 @@ class DashboardView @JvmOverloads constructor(
                     child.tripData = app.tripStore.getTrip(cfg.id)
                     child.invalidate()
                 }
+
+	        is InclinometerView -> {
+	            child.config = cfg
+		    child.gradeDeg = repo.get("virt.grade_deg")
+		    child.gradePct = repo.get("virt.grade_pct")
+		    child.altitudeM = repo.get("virt.baro_altitude") ?: repo.get("gps.altitude")
+		    child.invalidate()
+		}
+		is FuelAccountingView -> {
+		    child.config = cfg
+		    child.account = app.fuelAccStore.getAccount(cfg.id)
+		    child.invalidate()
+		}
+
                 
                 is AccelGaugeView -> {
                     var lat = repo.get("can.lat_accel")

@@ -39,18 +39,21 @@ object GaugeEditorDialog {
         val store = app.store
         val settings = app.settings
 
-        val types = listOf(
+                val types = listOf(
             "numeric", "bar", "digital", "arc_graph",
             "accel", "steer", "lamp", "lamp_cluster", "gear",
-            "truck", "pneumatic", "trip", "overweight"
+            "truck", "pneumatic", "trip", "overweight",
+            "incline", "fuel_acc"
         )
         val typeNames = listOf(
             "Шкала круглая (numeric)", "Барграф (bar)", "Сегментный + график (digital)",
             "Полукруглая шкала + график (arc_graph)", "Ускорения (accel)", "Руль и рыскание (steer)",
             "Лампа / индикатор (lamp)", "Блок индикаторов (lamp_cluster)", "Передачи КПП (gear)",
             "Весовой контроль (truck)", "Пневмосистема 3 контура (pneumatic)",
-            "Трип-компьютер (trip)", "Превышение веса — гирька Kg (overweight)"
+            "Трип-компьютер (trip)", "Превышение веса — гирька Kg (overweight)",
+            "Индикатор уклона и высоты (incline)", "Учет расхода топлива (fuel_acc)"
         )
+
 
         fun signalsFor(type: String): List<SignalDef> {
             val all = store.all().filter { it.enabled }
@@ -202,6 +205,68 @@ object GaugeEditorDialog {
                 setTextColor(Ui.TEXT)
             }.also { box.addView(it) }
         }
+                // --- Настройки индикатора уклона (incline) ---
+        val lblIncHdr = Ui.text(ctx, "Параметры индикатора уклона", 14f, Ui.GREEN); box.addView(lblIncHdr)
+        val lblIncWin = Ui.text(ctx, "Мерный отрезок расчета уклона (м, 10..300):", 12f, Ui.TEXT_DIM); box.addView(lblIncWin)
+        val etIncWin = Ui.editNumber(ctx, cfg.inclineWindowM.toString()); box.addView(etIncWin)
+        val lblIncAlarm = Ui.text(ctx, "Порог крутого уклона (градусы, тревожный круг):", 12f, Ui.TEXT_DIM); box.addView(lblIncAlarm)
+        val etIncAlarm = Ui.editNumber(ctx, cfg.inclineAlarmDeg.toString()); box.addView(etIncAlarm)
+
+        val incColorNames = listOf(
+            "Светло-серый (#B0BEC5)", "Чёрный (#111111)", "Белый (#FFFFFF)",
+            "Зелёный Scania (#7CFF00)", "Красный (#FF2A2A)", "Янтарный (#FFA000)", "Тёмно-серый (#4A4A4A)"
+        )
+        val incColorVals = intArrayOf(
+            0xFFB0BEC5.toInt(), 0xFF111111.toInt(), 0xFFFFFFFF.toInt(),
+            0xFF7CFF00.toInt(), 0xFFFF2A2A.toInt(), 0xFFFFA000.toInt(), 0xFF4A4A4A.toInt()
+        )
+        fun makeIncColorSpinner(curColor: Int, defIdx: Int) = Spinner(ctx).apply {
+            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_item, incColorNames)
+            setSelection(incColorVals.indexOf(curColor).let { if (it < 0) defIdx else it })
+        }
+
+        val lblIncC1 = Ui.text(ctx, "Цвет круга:", 12f, Ui.TEXT_DIM); box.addView(lblIncC1)
+        val spIncCircle = makeIncColorSpinner(cfg.inclineCircleColor, 0); box.addView(spIncCircle)
+        val lblIncC2 = Ui.text(ctx, "Цвет грузовика и дороги на уклоне:", 12f, Ui.TEXT_DIM); box.addView(lblIncC2)
+        val spIncTruck = makeIncColorSpinner(cfg.inclineTruckColor, 1); box.addView(spIncTruck)
+        val lblIncC3 = Ui.text(ctx, "Цвет линии горизонта:", 12f, Ui.TEXT_DIM); box.addView(lblIncC3)
+        val spIncHorizon = makeIncColorSpinner(cfg.inclineHorizonColor, 2); box.addView(spIncHorizon)
+        val lblIncC4 = Ui.text(ctx, "Цвет текста углов:", 12f, Ui.TEXT_DIM); box.addView(lblIncC4)
+        val spIncText = makeIncColorSpinner(cfg.inclineTextColor, 2); box.addView(spIncText)
+        val lblIncC5 = Ui.text(ctx, "Цвет круга при превышении угла:", 12f, Ui.TEXT_DIM); box.addView(lblIncC5)
+        val spIncAlarmCol = makeIncColorSpinner(cfg.inclineAlarmColor, 4); box.addView(spIncAlarmCol)
+
+        // --- Настройки бухгалтерского учета топлива (fuel_acc) ---
+        val lblAccHdr = Ui.text(ctx, "Нормы и коэффициенты списания топлива", 14f, Ui.GREEN); box.addView(lblAccHdr)
+        val lblAccFuelCorr = Ui.text(ctx, "Коэффициент коррекции литров CAN:", 12f, Ui.TEXT_DIM); box.addView(lblAccFuelCorr)
+        val etAccFuelCorr = Ui.editNumber(ctx, cfg.accFuelCorr.toString()); box.addView(etAccFuelCorr)
+        val lblAccDistCorr = Ui.text(ctx, "Коэффициент коррекции пробега CAN:", 12f, Ui.TEXT_DIM); box.addView(lblAccDistCorr)
+        val etAccDistCorr = Ui.editNumber(ctx, cfg.accDistCorr.toString()); box.addView(etAccDistCorr)
+        val lblAccBase = Ui.text(ctx, "Базовая норма пустого (л/100км):", 12f, Ui.TEXT_DIM); box.addView(lblAccBase)
+        val etAccBase = Ui.editNumber(ctx, cfg.accBaseL100.toString()); box.addView(etAccBase)
+        val lblAccSur = Ui.text(ctx, "Надбавка на груз (л/100км):", 12f, Ui.TEXT_DIM); box.addView(lblAccSur)
+        val etAccSur = Ui.editNumber(ctx, cfg.accSurchargeL100.toString()); box.addView(etAccSur)
+        val lblAccTon = Ui.text(ctx, "Коэффициент на тонну груза:", 12f, Ui.TEXT_DIM); box.addView(lblAccTon)
+        val etAccTon = Ui.editNumber(ctx, cfg.accTonCoeff.toString()); box.addView(etAccTon)
+
+        val cbAccWinterCountry = CheckBox(ctx).apply {
+            text = "Зимний коэффициент применяется в этой стране"
+            isChecked = cfg.accWinterCountryEnabled; setTextColor(Ui.TEXT)
+        }; box.addView(cbAccWinterCountry)
+        val lblAccWinCoeff = Ui.text(ctx, "Зимний коэффициент (0.05 = +5%):", 12f, Ui.TEXT_DIM); box.addView(lblAccWinCoeff)
+        val etAccWinCoeff = Ui.editNumber(ctx, cfg.accWinterCoeff.toString()); box.addView(etAccWinCoeff)
+        val lblAccWinRange = Ui.text(ctx, "Даты зимнего периода (ДД.ММ-ДД.ММ):", 12f, Ui.TEXT_DIM); box.addView(lblAccWinRange)
+        val etAccWinRange = Ui.edit(ctx, cfg.accWinterRange); box.addView(etAccWinRange)
+
+        val cbAccHeater = CheckBox(ctx).apply {
+            text = "Учитывать отопитель кабины в отопительный сезон"
+            isChecked = cfg.accHeaterEnabled; setTextColor(Ui.TEXT)
+        }; box.addView(cbAccHeater)
+        val lblAccHeatNorm = Ui.text(ctx, "Норма отопителя (л/сутки):", 12f, Ui.TEXT_DIM); box.addView(lblAccHeatNorm)
+        val etAccHeatNorm = Ui.editNumber(ctx, cfg.accHeaterLPerNight.toString()); box.addView(etAccHeatNorm)
+        val lblAccHeatRange = Ui.text(ctx, "Даты отопительного сезона (ДД.ММ-ДД.ММ):", 12f, Ui.TEXT_DIM); box.addView(lblAccHeatRange)
+        val etAccHeatRange = Ui.edit(ctx, cfg.accHeaterRange); box.addView(etAccHeatRange)
+
         val btnPickOn = Ui.button(ctx, "Выбрать PNG для ВКЛ") { onPickIconOn?.invoke() }
         val tvOn = Ui.text(ctx, "Файл ВКЛ: ${if (cfg.customIconOnPath.isEmpty()) "нет" else File(cfg.customIconOnPath).name}", 11f, Ui.TEXT_DIM)
         val btnPickOff = Ui.button(ctx, "Выбрать PNG для ВЫКЛ") { onPickIconOff?.invoke() }
@@ -304,7 +369,10 @@ object GaugeEditorDialog {
             lblThresh.visibility = lv; etThresh.visibility = lv
             btnPickOn.visibility = lv; tvOn.visibility = lv; btnPickOff.visibility = lv; tvOff.visibility = lv; btnClearIcons.visibility = lv
 
-            cbTransparentBg.visibility = if (isLamp || isCluster) View.VISIBLE else View.GONE
+	    val isIncline = t == "incline"
+	    val isFuelAcc = t == "fuel_acc"
+	    cbTransparentBg.visibility = if (isLamp || isCluster || isIncline) View.VISIBLE else View.GONE
+
             val coolVis = if (isLamp || isCluster) View.VISIBLE else View.GONE
             lblCoolHot.visibility = coolVis; etCoolHot.visibility = coolVis
             lblCoolCold.visibility = coolVis; etCoolCold.visibility = coolVis
@@ -324,6 +392,29 @@ object GaugeEditorDialog {
             val trv = if (isTrip) View.VISIBLE else View.GONE
             tripCbs.forEach { it.visibility = trv }
             cbTripConfirm.visibility = trv
+	    val iv = if (isIncline) View.VISIBLE else View.GONE
+	    lblIncHdr.visibility = iv; lblIncWin.visibility = iv; etIncWin.visibility = iv
+	    lblIncAlarm.visibility = iv; etIncAlarm.visibility = iv
+	    lblIncC1.visibility = iv; spIncCircle.visibility = iv
+	    lblIncC2.visibility = iv; spIncTruck.visibility = iv
+	    lblIncC3.visibility = iv; spIncHorizon.visibility = iv
+	    lblIncC4.visibility = iv; spIncText.visibility = iv
+	    lblIncC5.visibility = iv; spIncAlarmCol.visibility = iv
+
+	    val av = if (isFuelAcc) View.VISIBLE else View.GONE
+	    lblAccHdr.visibility = av
+	    lblAccFuelCorr.visibility = av; etAccFuelCorr.visibility = av
+	    lblAccDistCorr.visibility = av; etAccDistCorr.visibility = av
+	    lblAccBase.visibility = av; etAccBase.visibility = av
+	    lblAccSur.visibility = av; etAccSur.visibility = av
+	    lblAccTon.visibility = av; etAccTon.visibility = av
+	    cbAccWinterCountry.visibility = av
+	    lblAccWinCoeff.visibility = av; etAccWinCoeff.visibility = av
+	    lblAccWinRange.visibility = av; etAccWinRange.visibility = av
+	    cbAccHeater.visibility = av
+	    lblAccHeatNorm.visibility = av; etAccHeatNorm.visibility = av
+	    lblAccHeatRange.visibility = av; etAccHeatRange.visibility = av
+
         }
         updateVis(types[spType.selectedItemPosition])
 
@@ -357,6 +448,9 @@ object GaugeEditorDialog {
                         "trip" -> "Трип-компьютер"
                         "overweight" -> "Превышение веса"
                         "lamp_cluster" -> "Индикаторы"
+			"incline" -> "Уклон"
+			"fuel_acc" -> "Топливо (учет)"
+
                         else -> cfg.title
                     }
                     syncAutoTitle(specTitle)
@@ -423,6 +517,30 @@ cfg.thr2 = etThr2.text.toString().toFloatOrNull() ?: 0f
 cfg.thr3 = etThr3.text.toString().toFloatOrNull() ?: 0f
 cfg.thr23 = etThr23.text.toString().toFloatOrNull() ?: 0f
 }
+                if (t == "incline") {
+                    cfg.inclineWindowM = (etIncWin.text.toString().toFloatOrNull() ?: 30f).coerceIn(5f, 500f)
+                    cfg.inclineAlarmDeg = (etIncAlarm.text.toString().toFloatOrNull() ?: 6f).coerceIn(0.5f, 30f)
+                    cfg.inclineCircleColor = incColorVals[spIncCircle.selectedItemPosition.coerceIn(incColorVals.indices)]
+                    cfg.inclineTruckColor = incColorVals[spIncTruck.selectedItemPosition.coerceIn(incColorVals.indices)]
+                    cfg.inclineHorizonColor = incColorVals[spIncHorizon.selectedItemPosition.coerceIn(incColorVals.indices)]
+                    cfg.inclineTextColor = incColorVals[spIncText.selectedItemPosition.coerceIn(incColorVals.indices)]
+                    cfg.inclineAlarmColor = incColorVals[spIncAlarmCol.selectedItemPosition.coerceIn(incColorVals.indices)]
+                    app.virtualEngine.slopeWindowMeters = cfg.inclineWindowM
+                }
+                if (t == "fuel_acc") {
+                    cfg.accFuelCorr = (etAccFuelCorr.text.toString().toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 2.0f)
+                    cfg.accDistCorr = (etAccDistCorr.text.toString().toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 2.0f)
+                    cfg.accBaseL100 = (etAccBase.text.toString().toFloatOrNull() ?: 25.0f).coerceIn(5f, 100f)
+                    cfg.accSurchargeL100 = (etAccSur.text.toString().toFloatOrNull() ?: 1.0f).coerceIn(0f, 50f)
+                    cfg.accTonCoeff = (etAccTon.text.toString().toFloatOrNull() ?: 1.3f).coerceIn(0f, 10f)
+                    cfg.accWinterCountryEnabled = cbAccWinterCountry.isChecked
+                    cfg.accWinterCoeff = (etAccWinCoeff.text.toString().toFloatOrNull() ?: 0.05f).coerceIn(0f, 1f)
+                    cfg.accWinterRange = etAccWinRange.text.toString().trim().ifEmpty { "01.11-31.03" }
+                    cfg.accHeaterEnabled = cbAccHeater.isChecked
+                    cfg.accHeaterLPerNight = (etAccHeatNorm.text.toString().toFloatOrNull() ?: 2.4f).coerceIn(0f, 50f)
+                    cfg.accHeaterRange = etAccHeatRange.text.toString().trim().ifEmpty { "15.10-15.04" }
+                }
+
 if (t == "trip") {
 var mask = 0
 for (i in 0..7) if (tripCbs[i].isChecked) mask = mask or (1 shl i)

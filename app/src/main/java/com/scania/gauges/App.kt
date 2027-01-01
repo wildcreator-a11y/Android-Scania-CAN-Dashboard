@@ -1,4 +1,4 @@
-package com.scania.gauges
+	package com.scania.gauges
 
 import android.app.Application
 
@@ -10,6 +10,7 @@ class App : Application() {
     lateinit var brightness: BrightnessController
     lateinit var gaugeStore: GaugeStore
     lateinit var tripStore: TripComputerStore
+    lateinit var fuelAccStore: FuelAccountingStore
     lateinit var virtualEngine: VirtualSignalEngine
     lateinit var overlayManager: OverlayWidgetManager
     lateinit var ttsMonitor: TtsMonitorStore
@@ -32,6 +33,7 @@ class App : Application() {
         brightness = BrightnessController(this)
         gaugeStore = GaugeStore(this)
         tripStore = TripComputerStore(this)
+        fuelAccStore = FuelAccountingStore(this)
         virtualEngine = VirtualSignalEngine(repo)
         overlayManager = OverlayWidgetManager(this)
         ttsMonitor = TtsMonitorStore()

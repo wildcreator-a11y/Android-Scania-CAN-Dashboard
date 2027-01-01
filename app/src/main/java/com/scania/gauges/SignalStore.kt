@@ -17,7 +17,7 @@ class SignalStore(ctx: Context) {
     var version: Long = 0
         private set
 
-    companion object { const val DEFAULTS_REV = 12 }
+    companion object { const val DEFAULTS_REV = 13 }
 
     init {
         if (!load()) {
@@ -39,6 +39,15 @@ class SignalStore(ctx: Context) {
             defs.add(SignalDef(id = "virt.baro_altitude", title = "Высота (барометр + GPS)", source = "VIRT", unit = "м", updateMode = "SLOW"))
             added = true
         }
+     if (defs.none { it.id == "virt.grade_deg" }) {
+         defs.add(SignalDef(id = "virt.grade_deg", title = "Уклон дороги (градусы)", source = "VIRT", unit = "°", updateMode = "FAST"))
+         added = true
+     }
+     if (defs.none { it.id == "virt.grade_pct" }) {
+         defs.add(SignalDef(id = "virt.grade_pct", title = "Уклон дороги (проценты)", source = "VIRT", unit = "%", updateMode = "FAST"))
+         added = true
+     }
+
 
      if (defs.none { it.id == "virt.retarder_on" }) {
          defs.add(SignalDef(id = "virt.retarder_on", title = "Ретардер активен", source = "VIRT", unit = "", updateMode = "EVENT"))
@@ -225,6 +234,9 @@ class SignalStore(ctx: Context) {
      defs.add(SignalDef(id = "virt.baro_altitude", title = "Высота (барометр + GPS)", source = "VIRT", unit = "м", updateMode = "SLOW"))
      defs.add(SignalDef(id = "virt.retarder_on", title = "Ретардер активен", source = "VIRT", unit = "", updateMode = "EVENT"))
      defs.add(SignalDef(id = "virt.steer_straight", title = "Руль прямо (-3°..+3°)", source = "VIRT", unit = "", updateMode = "EVENT"))
+     defs.add(SignalDef(id = "virt.grade_deg", title = "Уклон дороги (градусы)", source = "VIRT", unit = "°", updateMode = "FAST"))
+     defs.add(SignalDef(id = "virt.grade_pct", title = "Уклон дороги (проценты)", source = "VIRT", unit = "%", updateMode = "FAST"))
+
 }
 private fun addEsp(id: String, title: String, key: String, unit: String, mode: String) {
 defs.add(SignalDef(id = id, title = title, source = "ESP", espKey = key, unit = unit, updateMode = mode))

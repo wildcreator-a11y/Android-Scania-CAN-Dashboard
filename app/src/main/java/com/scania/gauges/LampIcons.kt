@@ -405,35 +405,33 @@ object LampIcons {
         c.drawCircle(38.5f, 32f, 6.2f, p)
     }
 
-    // -------- Руль прямо: стилизованный руль + стрелка вверх + встречный треугольник --------
+    // -------- Руль прямо: стилизованный руль + встречные шевроны снаружи и внутри обода --------
     private fun drawSteerStraight(c: Canvas, p: Paint) {
-        p.style = Paint.Style.STROKE; p.strokeWidth = 3.8f
-        // Обод руля (смещен вниз, чтобы сверху поместились стрелки)
-        val cy = 38f
-        val r = 18f
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 3.8f
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeJoin = Paint.Join.ROUND
+
+        val cy = 36f
+        val r = 20f
+        // Обод и ступица руля
         c.drawCircle(32f, cy, r, p)
         c.drawCircle(32f, cy, 4.5f, p)
-        // Три спицы руля
+        // Три спицы
         c.drawLine(32f - r, cy, 32f - 4.5f, cy, p)
         c.drawLine(32f + 4.5f, cy, 32f + r, cy, p)
         c.drawLine(32f, cy + 4.5f, 32f, cy + r, p)
 
-        // Стрелка вперед (вверх) над рулем
+        // Внутренний шеврон '^' (внутри верхнего сектора обода, над ступицей)
         p.strokeWidth = 3.2f
-        c.drawLine(32f, 20f, 32f, 10f, p)
-        c.drawLine(27f, 14f, 32f, 9f, p)
-        c.drawLine(37f, 14f, 32f, 9f, p)
+        c.drawLine(27f, 27.5f, 32f, 22.5f, p)
+        c.drawLine(32f, 22.5f, 37f, 27.5f, p)
 
-        // Небольшой треугольник ей навстречу (острием вниз сверху)
-        p.style = Paint.Style.FILL
-        val tri = Path().apply {
-            moveTo(32f, 7f)
-            lineTo(27f, 1.5f)
-            lineTo(37f, 1.5f)
-            close()
-        }
-        c.drawPath(tri, p)
+        // Внешний встречный шеврон 'v' (над верхней точкой обода)
+        c.drawLine(27f, 5.5f, 32f, 10.5f, p)
+        c.drawLine(32f, 10.5f, 37f, 5.5f, p)
     }
+
 
     // -------- Зеленое OK (для пустого блока индикаторов) --------
     private fun drawOkBadge(c: Canvas, p: Paint, tp: Paint) {

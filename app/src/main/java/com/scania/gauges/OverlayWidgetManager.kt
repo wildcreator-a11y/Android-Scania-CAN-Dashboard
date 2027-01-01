@@ -277,6 +277,12 @@ class OverlayWidgetManager(private val ctx: Context) {
         "pneumatic" -> PneumaticGaugeView(ctx).apply { config = cfg }
 	"lamp_cluster" -> LampClusterView(ctx).apply { config = cfg }
         "overweight" -> OverweightView(ctx).apply { config = cfg }
+	"incline" -> InclinometerView(ctx).apply { config = cfg }
+	"fuel_acc" -> FuelAccountingView(ctx).apply {
+	    config = cfg
+	    onDataChanged = { refreshValues() }
+	}
+
         "trip" -> TripComputerView(ctx).apply {
             config = cfg
             onResetRequested = { id -> app.tripStore.resetTrip(id); refreshValues() }
@@ -315,6 +321,17 @@ class OverlayWidgetManager(private val ctx: Context) {
                         app.tripStore.resetTrip(gaugeId)
                         refreshValues()
                     }
+		} else if (view is FuelAccountingView) {
+		    val cfg = app.gaugeStore.byId(gaugeId)
+		    if (cfg != null) {
+		        val relX = downX - initX
+		        if (relX < view.width * 0.55f) {
+		            FuelAccountingView.openCheckpointDialog(ctx, cfg) { refreshValues() }
+	        } else {
+	            FuelAccountingView.openResetDialog(ctx, cfg) { refreshValues() }
+	        }
+		}
+
                 } else {
                     val intent = Intent(ctx, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -380,6 +397,7 @@ return false
 }
 })
 }
+
 private fun attachEyeTouchHandler(view: EyeButtonView, params: WindowManager.LayoutParams) {
 view.setOnTouchListener(object : View.OnTouchListener {
 private var initX = 0; private var initY = 0
