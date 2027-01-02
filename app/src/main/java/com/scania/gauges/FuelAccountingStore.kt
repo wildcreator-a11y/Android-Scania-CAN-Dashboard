@@ -103,7 +103,7 @@ class FuelAccountingStore(ctx: Context) {
                 }
                 return (distKm / 100.0) * rate
             }
-eturn (distKm / 100.0) * withWinter
+return (distKm / 100.0) * withWinter
             }
 
             fun isDateInRange(rangeStr: String): Boolean {
