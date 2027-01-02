@@ -91,7 +91,7 @@ class FuelAccountingStore(ctx: Context) {
             fun nowStr(): String =
                 SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date())
 
-                        fun calcSegmentNorm(cfg: GaugeConfig, distKm: Double, cargoTons: Float, winterOn: Boolean): Double {
+            fun calcSegmentNorm(cfg: GaugeConfig, distKm: Double, cargoTons: Float, winterOn: Boolean): Double {
                 if (distKm <= 0.0001) return 0.0
                 val base = cfg.accBaseL100.toDouble()
                 val rate = if (cargoTons <= 0.05f) {
@@ -103,8 +103,7 @@ class FuelAccountingStore(ctx: Context) {
                 }
                 return (distKm / 100.0) * rate
             }
-return (distKm / 100.0) * withWinter
-            }
+
 
             fun isDateInRange(rangeStr: String): Boolean {
                 val parts = rangeStr.trim().split("-")
