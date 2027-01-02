@@ -253,7 +253,7 @@ object GaugeEditorDialog {
             text = "Зимний коэффициент применяется в этой стране"
             isChecked = cfg.accWinterCountryEnabled; setTextColor(Ui.TEXT)
         }; box.addView(cbAccWinterCountry)
-        val lblAccWinCoeff = Ui.text(ctx, "Зимний коэффициент (0.05 = +5%):", 12f, Ui.TEXT_DIM); box.addView(lblAccWinCoeff)
+        val lblAccWinCoeff = Ui.text(ctx, "Зимняя добавка в л.:", 12f, Ui.TEXT_DIM); box.addView(lblAccWinCoeff)
         val etAccWinCoeff = Ui.editNumber(ctx, cfg.accWinterCoeff.toString()); box.addView(etAccWinCoeff)
         val lblAccWinRange = Ui.text(ctx, "Даты зимнего периода (ДД.ММ-ДД.ММ):", 12f, Ui.TEXT_DIM); box.addView(lblAccWinRange)
         val etAccWinRange = Ui.edit(ctx, cfg.accWinterRange); box.addView(etAccWinRange)

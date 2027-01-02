@@ -85,6 +85,13 @@ class VirtualSignalEngine(private val repo: TelemetryRepository) {
     }
 
     private fun updateSlope(spdKmh: Float, dtSec: Double) {
+        // На стоящей машине (скорость < 2 км/ч) дрейф высоты игнорируем и удерживаем последний уклон
+        if (spdKmh < 2.0f) {
+            lastOdoKm = (repo.get("can.odo") ?: repo.get("esp.odo"))?.toDouble()
+            repo.put("virt.grade_deg", lastGradeDeg)
+            repo.put("virt.grade_pct", lastGradePct)
+            return
+        }
         val odoKm = (repo.get("can.odo") ?: repo.get("esp.odo"))?.toDouble()
         if (odoKm != null) {
             val prev = lastOdoKm
@@ -99,10 +106,9 @@ class VirtualSignalEngine(private val repo: TelemetryRepository) {
             integratedDistM += (spdKmh / 3.6) * dtSec
         }
 
-        // Предпочитаем гибридную баро-GPS высоту (нет ступенек и задержек), при отсутствии — чистый GPS
-        val alt = repo.get("virt.baro_altitude")
-            ?: (if (repo.ageMs("gps.altitude") < 10_000L) repo.get("gps.altitude") else null)
-            ?: return
+        // Используем только чистую высоту GPS (барометр на Scania слишком инертен)
+        val alt = if (repo.ageMs("gps.altitude") < 10_000L) repo.get("gps.altitude") else null
+        if (alt == null) return            
 
         val lastPt = pathAltSamples.lastOrNull()
         if (lastPt == null || (integratedDistM - lastPt.first) >= 1.5) {

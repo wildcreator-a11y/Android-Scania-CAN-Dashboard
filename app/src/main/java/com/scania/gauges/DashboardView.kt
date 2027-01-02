@@ -186,12 +186,13 @@ class DashboardView @JvmOverloads constructor(
                 }
 
 	        is InclinometerView -> {
-	            child.config = cfg
-		    child.gradeDeg = repo.get("virt.grade_deg")
-		    child.gradePct = repo.get("virt.grade_pct")
-		    child.altitudeM = repo.get("virt.baro_altitude") ?: repo.get("gps.altitude")
-		    child.invalidate()
-		}
+                    child.config = cfg
+                    child.gradeDeg = repo.get("virt.grade_deg")
+                    child.gradePct = repo.get("virt.grade_pct")
+                    child.altitudeM = repo.get("gps.altitude") ?: repo.get("virt.baro_altitude")
+                    child.invalidate()
+                }
+
 		is FuelAccountingView -> {
 		    child.config = cfg
 		    child.account = app.fuelAccStore.getAccount(cfg.id)

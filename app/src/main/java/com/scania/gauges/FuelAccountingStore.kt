@@ -91,20 +91,19 @@ class FuelAccountingStore(ctx: Context) {
             fun nowStr(): String =
                 SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date())
 
-            fun calcSegmentNorm(cfg: GaugeConfig, distKm: Double, cargoTons: Float, winterOn: Boolean): Double {
+                        fun calcSegmentNorm(cfg: GaugeConfig, distKm: Double, cargoTons: Float, winterOn: Boolean): Double {
                 if (distKm <= 0.0001) return 0.0
                 val base = cfg.accBaseL100.toDouble()
                 val rate = if (cargoTons <= 0.05f) {
                     base
                 } else {
-                    base + cfg.accSurchargeL100.toDouble() + (cargoTons.toDouble() * cfg.accTonCoeff.toDouble())
+                    val addWinter = if (winterOn && cfg.accWinterCountryEnabled) cfg.accWinterCoeff.toDouble() else 0.0
+                    val effTonCoeff = cfg.accTonCoeff.toDouble() + addWinter
+                    base + cfg.accSurchargeL100.toDouble() + (cargoTons.toDouble() * effTonCoeff)
                 }
-                val withWinter = if (winterOn && cfg.accWinterCountryEnabled) {
-                    rate * (1.0 + cfg.accWinterCoeff.toDouble())
-                } else {
-                    rate
-                }
-                return (distKm / 100.0) * withWinter
+                return (distKm / 100.0) * rate
+            }
+eturn (distKm / 100.0) * withWinter
             }
 
             fun isDateInRange(rangeStr: String): Boolean {
